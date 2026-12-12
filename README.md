@@ -12,8 +12,8 @@
    - **GitHub 直接安装**：点击本仓库中的 [`bilibili-gemini-decision-scorer.user.js`](./bilibili-gemini-decision-scorer.user.js) 后点击页面右上角 **Raw** 按钮即可触发油猴安装。
 3. **填入 API Key（自带密钥）**：
    - 打开 B站 / YouTube / 小红书 / 抖音任意页面，鼠标悬停页面右下角 **`🎯 评分`** → 点击左侧 **`⚙️`** 打开设置面板。
-   - **Gemini Decisions 引擎（推荐）**：填入 Google AI Studio 获取的 `GEMINI_API_KEY`（输入即自动保存）。
-   - **OpenAI 兼容引擎**：支持 DeepSeek、OpenRouter、阿里云百炼、智谱清言、OpenAI、Kimi、硅基流动、Groq、xAI 及本地 Ollama，选择服务商后填入对应 Key 即可。
+   - **Gemini Decisions 引擎（推荐，支持免费体验）**：点击面板中的 **`获取 Key ↗`** 前往 Google AI Studio 申请免费 `GEMINI_API_KEY` 即可使用，无需绑卡；`gemini-decision-1` 官方提供免费层级（Free Tier），个人日常刷视频通常够用（具体额度及数据政策以 Google AI Studio 官方说明为准；如需最省额度，可将锐评设为关闭）。
+   - **OpenAI 兼容引擎**：支持 DeepSeek、OpenRouter、阿里云百炼、智谱清言、OpenAI、Kimi、硅基流动、Groq、xAI 及本地 Ollama，选择服务商后可直接点 **`获取 Key ↗`** 跳转对应控制台，填入 Key 即自动保存。
 
 ## 核心功能
 
