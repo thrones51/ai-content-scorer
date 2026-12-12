@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         B站 & YouTube & 小红书 & 抖音 AI 智能打分器 (四平台双引擎版)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.24
+// @version      1.9.25
 // @description  使用 Gemini Decisions API (gemini-decision-1) 或任意 OpenAI 兼容接口对 B站、YouTube、小红书与抖音内容进行多模态打分；支持 YouTube 短视频原生直传、B站借道简介 YT 原链直传、小红书图文多图直传、抖音响应拦截雪碧图直传与赛道分流。
 // @author       thrones51
 // @license      MIT
@@ -402,19 +402,21 @@
     ['off', '关闭（仅分析B站）'],
   ];
 
+  const GEMINI_KEY_URL = 'https://aistudio.google.com/apikey';
+
   // OpenAI 兼容接口服务商自动匹配规则
   const OAI_PROVIDERS = [
-    { id: 'deepseek', name: 'DeepSeek 官方', host: /deepseek\.com/i, keyPrefix: null, url: 'https://api.deepseek.com/v1', model: 'deepseek-flash' },
-    { id: 'openrouter', name: 'OpenRouter', host: /openrouter\.ai/i, keyPrefix: /^sk-or-/i, url: 'https://openrouter.ai/api/v1', model: 'google/gemini-3.8-flash' },
-    { id: 'qwen', name: '阿里云百炼 (Qwen)', host: /dashscope\.aliyuncs\.com/i, keyPrefix: null, url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max' },
-    { id: 'glm', name: '智谱清言 (GLM)', host: /bigmodel\.cn/i, keyPrefix: null, url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash' },
-    { id: 'openai', name: 'OpenAI 官方', host: /api\.openai\.com/i, keyPrefix: /^sk-proj-/i, url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-    { id: 'gemini_oai', name: 'Google Gemini (兼容端点)', host: /generativelanguage\.googleapis\.com/i, keyPrefix: /^AIza/i, url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash' },
-    { id: 'moonshot', name: '月之暗面 (Kimi)', host: /moonshot\.cn/i, keyPrefix: null, url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
-    { id: 'siliconflow', name: '硅基流动 (SiliconFlow)', host: /siliconflow\.cn/i, keyPrefix: null, url: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct' },
-    { id: 'groq', name: 'Groq', host: /api\.groq\.com/i, keyPrefix: /^gsk_/i, url: 'https://api.groq.com/openai/v1', model: 'llama-3.2-11b-vision-preview' },
-    { id: 'xai', name: 'xAI (Grok)', host: /api\.x\.ai/i, keyPrefix: /^xai-/i, url: 'https://api.x.ai/v1', model: 'grok-2-vision-1212' },
-    { id: 'ollama', name: '本地 Ollama', host: /(localhost|127\.0\.0\.1):11434/i, keyPrefix: null, url: 'http://localhost:11434/v1', model: 'qwen2.5vl:7b' },
+    { id: 'deepseek', name: 'DeepSeek 官方', host: /deepseek\.com/i, keyPrefix: null, url: 'https://api.deepseek.com/v1', model: 'deepseek-flash', keyUrl: 'https://platform.deepseek.com/api_keys' },
+    { id: 'openrouter', name: 'OpenRouter', host: /openrouter\.ai/i, keyPrefix: /^sk-or-/i, url: 'https://openrouter.ai/api/v1', model: 'google/gemini-3.8-flash', keyUrl: 'https://openrouter.ai/settings/keys' },
+    { id: 'qwen', name: '阿里云百炼 (Qwen)', host: /dashscope\.aliyuncs\.com/i, keyPrefix: null, url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max', keyUrl: 'https://bailian.console.aliyun.com/?apiKey=1' },
+    { id: 'glm', name: '智谱清言 (GLM)', host: /bigmodel\.cn/i, keyPrefix: null, url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
+    { id: 'openai', name: 'OpenAI 官方', host: /api\.openai\.com/i, keyPrefix: /^sk-proj-/i, url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys' },
+    { id: 'gemini_oai', name: 'Google Gemini (兼容端点)', host: /generativelanguage\.googleapis\.com/i, keyPrefix: /^AIza/i, url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey' },
+    { id: 'moonshot', name: '月之暗面 (Kimi)', host: /moonshot\.cn/i, keyPrefix: null, url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', keyUrl: 'https://platform.moonshot.cn/console/api-keys' },
+    { id: 'siliconflow', name: '硅基流动 (SiliconFlow)', host: /siliconflow\.cn/i, keyPrefix: null, url: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct', keyUrl: 'https://cloud.siliconflow.cn/account/ak' },
+    { id: 'groq', name: 'Groq', host: /api\.groq\.com/i, keyPrefix: /^gsk_/i, url: 'https://api.groq.com/openai/v1', model: 'llama-3.2-11b-vision-preview', keyUrl: 'https://console.groq.com/keys' },
+    { id: 'xai', name: 'xAI (Grok)', host: /api\.x\.ai/i, keyPrefix: /^xai-/i, url: 'https://api.x.ai/v1', model: 'grok-2-vision-1212', keyUrl: 'https://console.x.ai/' },
+    { id: 'ollama', name: '本地 Ollama', host: /(localhost|127\.0\.0\.1):11434/i, keyPrefix: null, url: 'http://localhost:11434/v1', model: 'qwen2.5vl:7b', keyUrl: '' },
   ];
 
   // ==================== 2. 页面样式注入 ====================
@@ -880,7 +882,8 @@
       text-overflow: ellipsis;
     }
     .bds-label-row {
-      display: inline-flex;
+      display: flex;
+      width: 100%;
       align-items: center;
       gap: 5px;
       min-height: 18px;
@@ -903,6 +906,19 @@
     .bds-save-inline:hover {
       background: #3f3f46;
       border-color: rgba(255, 255, 255, 0.3);
+    }
+    .bds-key-link {
+      margin-left: auto;
+      color: #38bdf8;
+      font-size: 10.5px;
+      line-height: 15px;
+      text-decoration: none;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .bds-key-link:hover {
+      color: #7dd3fc;
+      text-decoration: underline;
     }
     .bds-hint {
       color: #a1a1aa;
@@ -4680,7 +4696,12 @@
     );
     const gemKeyCell = makeEl('div', 'bds-cell');
     const gemKeyLabelRow = makeEl('div', 'bds-label-row');
-    gemKeyLabelRow.append(makeEl('div', 'bds-field-label', 'API Key'), gemSave);
+    const gemKeyLink = makeEl('a', 'bds-key-link', '获取 Key ↗');
+    gemKeyLink.href = GEMINI_KEY_URL;
+    gemKeyLink.target = '_blank';
+    gemKeyLink.rel = 'noopener noreferrer';
+    gemKeyLink.title = '前往 Google AI Studio 申请 API Key';
+    gemKeyLabelRow.append(makeEl('div', 'bds-field-label', 'API Key'), gemSave, gemKeyLink);
     gemKeyCell.append(gemKeyLabelRow, gemKeyInput);
     gemRow3.append(gemModCell, gemKeyCell);
 
@@ -4773,6 +4794,23 @@
     }
     syncProviderSelectFromUrl();
 
+    const oaiKeyLink = makeEl('a', 'bds-key-link', '获取 Key ↗');
+    oaiKeyLink.target = '_blank';
+    oaiKeyLink.rel = 'noopener noreferrer';
+
+    function syncOaiKeyLink() {
+      const p = OAI_PROVIDERS.find((item) => item.id === provSel.value) || detectProviderByUrl(urlInput.value);
+      if (p && p.keyUrl) {
+        oaiKeyLink.href = p.keyUrl;
+        oaiKeyLink.title = `前往 ${p.name} 控制台获取 API Key`;
+        oaiKeyLink.style.display = '';
+      } else {
+        oaiKeyLink.removeAttribute('href');
+        oaiKeyLink.style.display = 'none';
+      }
+    }
+    syncOaiKeyLink();
+
     const visSel = makeEl('select', 'bds-panel-select');
     [
       ['auto', '自动识别'],
@@ -4800,6 +4838,7 @@
         urlInput.value = p.url;
         modInput.value = p.model;
       }
+      syncOaiKeyLink();
       persistOaiCfg();
       provSel.blur();
     });
@@ -4810,6 +4849,7 @@
       if (matched) {
         modInput.value = matched.model;
       }
+      syncOaiKeyLink();
       persistOaiCfg();
     });
 
@@ -4825,6 +4865,7 @@
           modInput.value = byUrl.model;
         }
       }
+      syncOaiKeyLink();
       persistOaiCfg();
     });
 
@@ -4861,7 +4902,7 @@
     modCell.append(makeEl('div', 'bds-field-label', '模型名（自动匹配）'), modInput);
     const keyCell = makeEl('div', 'bds-cell');
     const oaiKeyLabelRow = makeEl('div', 'bds-label-row');
-    oaiKeyLabelRow.append(makeEl('div', 'bds-field-label', 'API Key'), oaiSave);
+    oaiKeyLabelRow.append(makeEl('div', 'bds-field-label', 'API Key'), oaiSave, oaiKeyLink);
     keyCell.append(oaiKeyLabelRow, keyInput);
     oaiRow3.append(modCell, keyCell);
 
@@ -4905,6 +4946,7 @@
         if (matched && !modInput.value.trim()) {
           modInput.value = matched.model;
         }
+        syncOaiKeyLink();
         engSel.title = `当前兼容模型：${modInput.value || '未填写'}`;
       }
       updatePanelLayout();
