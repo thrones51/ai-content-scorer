@@ -1,8 +1,10 @@
 // ==UserScript==
-// @name         B站 & YouTube & 小红书 & 抖音 AI 智能打分器 (四平台双引擎版)
+// @name         B站·YouTube·小红书·抖音 AI智能评分与广告识别（防标题党/干货筛选）
+// @name:en      YouTube, Bilibili, Xiaohongshu & Douyin AI Video Scorer & Ad Detector (Anti-Clickbait)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.25
-// @description  使用 Gemini Decisions API (gemini-decision-1) 或任意 OpenAI 兼容接口对 B站、YouTube、小红书与抖音内容进行多模态打分；支持 YouTube 短视频原生直传、B站借道简介 YT 原链直传、小红书图文多图直传、抖音响应拦截雪碧图直传与赛道分流。
+// @version      1.9.27
+// @description  用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
+// @description:en Score videos and posts using Gemini Decisions API (free tier available) or DeepSeek / OpenAI-compatible APIs to spot sponsored ads, clickbait, and high-value content.
 // @author       thrones51
 // @license      MIT
 // @homepageURL  https://github.com/thrones51/ai-content-scorer
@@ -352,20 +354,28 @@
     autoScanCap: 'bili_scorer_auto_scan_cap_v1',
     dimSkip: 'bili_scorer_dim_skip_v1',
     geminiReason: 'bili_scorer_gemini_reason_v1',
+    lang: 'bili_scorer_lang_v1',
   };
 
+  const LANG_OPTS = [
+    ['auto', '跟随浏览器 (Auto)', 'Auto (Browser)'],
+    ['zh', '简体中文', '简体中文'],
+    ['en', 'English', 'English'],
+  ];
+
   const GEMINI_REASON_OPTS = [
-    ['all', '始终开启 (Flash-Lite)'],
-    ['smart', '仅低分/广告/手动'],
-    ['off', '关闭（最省钱）'],
+    ['all', '始终开启 (Flash-Lite)', 'Always On (Flash-Lite)'],
+    ['smart', '仅低分/广告/手动', 'Low/Ad/Manual Only'],
+    ['off', '关闭（最省钱）', 'Off (Save Quota)'],
   ];
 
   const PLATFORM_NAMES = { bili: 'B站', yt: 'YouTube', xhs: '小红书', dy: '抖音' };
+  const PLATFORM_NAMES_EN = { bili: 'Bilibili', yt: 'YouTube', xhs: 'Xiaohongshu', dy: 'Douyin' };
   const AUTO_SCAN_CAP_OPTS = [
-    ['8', '最多 8 条/页'],
-    ['16', '最多 16 条/页'],
-    ['24', '最多 24 条/页'],
-    ['40', '最多 40 条/页'],
+    ['8', '最多 8 条/页', 'Max 8 / page'],
+    ['16', '最多 16 条/页', 'Max 16 / page'],
+    ['24', '最多 24 条/页', 'Max 24 / page'],
+    ['40', '最多 40 条/页', 'Max 40 / page'],
   ];
 
   const MAX_CACHE = 600;
@@ -373,50 +383,50 @@
 
   // 赛道专属权重表（用于 auto 智能分流模式）
   const CAT_WEIGHTS = {
-    knowledge: { tag: '知', label: '知识干货', info: 0.55, ent: 0.20, prod: 0.25 },
-    entertainment: { tag: '娱', label: '娱乐生活', info: 0.10, ent: 0.65, prod: 0.25 },
-    review_visual: { tag: '评', label: '测评视觉', info: 0.40, ent: 0.20, prod: 0.40 },
-    ad: { tag: '广', label: '商业推广', info: 0.25, ent: 0.35, prod: 0.40 },
+    knowledge: { tag: '知', tagEn: 'Info', label: '知识干货', labelEn: 'Knowledge', info: 0.55, ent: 0.20, prod: 0.25 },
+    entertainment: { tag: '娱', tagEn: 'Ent', label: '娱乐生活', labelEn: 'Entertainment', info: 0.10, ent: 0.65, prod: 0.25 },
+    review_visual: { tag: '评', tagEn: 'Rev', label: '测评视觉', labelEn: 'Review/Visual', info: 0.40, ent: 0.20, prod: 0.40 },
+    ad: { tag: '广', tagEn: 'Ad', label: '商业推广', labelEn: 'Sponsored/Ad', info: 0.25, ent: 0.35, prod: 0.40 },
   };
 
   // 全局场景模式（切换时基于本地缓存即时重算与刷新降噪，零额外费用）
   const PRESETS = {
-    auto: { name: '智能分流（推荐）', cbPen: 3.0, aiPen: 3.2 },
-    study: { name: '只看硬核干货', fixed: { info: 0.75, ent: 0.05, prod: 0.20 }, cbPen: 3.5, aiPen: 3.8 },
-    casual: { name: '只看娱乐下饭', fixed: { info: 0.05, ent: 0.65, prod: 0.30 }, cbPen: 2.4, aiPen: 2.8 },
+    auto: { name: '智能分流（推荐）', nameEn: 'Smart Auto (Recommended)', cbPen: 3.0, aiPen: 3.2 },
+    study: { name: '只看硬核干货', nameEn: 'Deep Knowledge Only', fixed: { info: 0.75, ent: 0.05, prod: 0.20 }, cbPen: 3.5, aiPen: 3.8 },
+    casual: { name: '只看娱乐下饭', nameEn: 'Casual & Fun Only', fixed: { info: 0.05, ent: 0.65, prod: 0.30 }, cbPen: 2.4, aiPen: 2.8 },
   };
 
   // YouTube 短视频直传 / 长视频省钱阈值选项
   const YT_LIMIT_OPTS = [
-    ['300', '≤5分看画面，其余字幕'],
-    ['600', '≤10分看画面，其余字幕'],
-    ['900', '≤15分看画面，其余字幕'],
-    ['0', '全部只读字幕（最省钱）'],
-    ['999999', '全部分析画面（最准确）'],
+    ['300', '≤5分看画面，其余字幕', '≤5m video, else captions'],
+    ['600', '≤10分看画面，其余字幕', '≤10m video, else captions'],
+    ['900', '≤15分看画面，其余字幕', '≤15m video, else captions'],
+    ['0', '全部只读字幕（最省钱）', 'Captions only (cheapest)'],
+    ['999999', '全部分析画面（最准确）', 'Always native video'],
   ];
 
   // B站搬运视频借道简介 YT 原链策略选项
   const BILI_BRIDGE_OPTS = [
-    ['follow', '开启（跟随YT时长）'],
-    ['300', '仅 ≤5 分钟借道原片'],
-    ['off', '关闭（仅分析B站）'],
+    ['follow', '开启（跟随YT时长）', 'On (follow YT limit)'],
+    ['300', '仅 ≤5 分钟借道原片', 'Only ≤5m via YT'],
+    ['off', '关闭（仅分析B站）', 'Off (Bilibili only)'],
   ];
 
   const GEMINI_KEY_URL = 'https://aistudio.google.com/apikey';
 
   // OpenAI 兼容接口服务商自动匹配规则
   const OAI_PROVIDERS = [
-    { id: 'deepseek', name: 'DeepSeek 官方', host: /deepseek\.com/i, keyPrefix: null, url: 'https://api.deepseek.com/v1', model: 'deepseek-flash', keyUrl: 'https://platform.deepseek.com/api_keys' },
-    { id: 'openrouter', name: 'OpenRouter', host: /openrouter\.ai/i, keyPrefix: /^sk-or-/i, url: 'https://openrouter.ai/api/v1', model: 'google/gemini-3.8-flash', keyUrl: 'https://openrouter.ai/settings/keys' },
-    { id: 'qwen', name: '阿里云百炼 (Qwen)', host: /dashscope\.aliyuncs\.com/i, keyPrefix: null, url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max', keyUrl: 'https://bailian.console.aliyun.com/?apiKey=1' },
-    { id: 'glm', name: '智谱清言 (GLM)', host: /bigmodel\.cn/i, keyPrefix: null, url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
-    { id: 'openai', name: 'OpenAI 官方', host: /api\.openai\.com/i, keyPrefix: /^sk-proj-/i, url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys' },
-    { id: 'gemini_oai', name: 'Google Gemini (兼容端点)', host: /generativelanguage\.googleapis\.com/i, keyPrefix: /^AIza/i, url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey' },
-    { id: 'moonshot', name: '月之暗面 (Kimi)', host: /moonshot\.cn/i, keyPrefix: null, url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', keyUrl: 'https://platform.moonshot.cn/console/api-keys' },
-    { id: 'siliconflow', name: '硅基流动 (SiliconFlow)', host: /siliconflow\.cn/i, keyPrefix: null, url: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct', keyUrl: 'https://cloud.siliconflow.cn/account/ak' },
-    { id: 'groq', name: 'Groq', host: /api\.groq\.com/i, keyPrefix: /^gsk_/i, url: 'https://api.groq.com/openai/v1', model: 'llama-3.2-11b-vision-preview', keyUrl: 'https://console.groq.com/keys' },
-    { id: 'xai', name: 'xAI (Grok)', host: /api\.x\.ai/i, keyPrefix: /^xai-/i, url: 'https://api.x.ai/v1', model: 'grok-2-vision-1212', keyUrl: 'https://console.x.ai/' },
-    { id: 'ollama', name: '本地 Ollama', host: /(localhost|127\.0\.0\.1):11434/i, keyPrefix: null, url: 'http://localhost:11434/v1', model: 'qwen2.5vl:7b', keyUrl: '' },
+    { id: 'deepseek', name: 'DeepSeek 官方', nameEn: 'DeepSeek Official', host: /deepseek\.com/i, keyPrefix: null, url: 'https://api.deepseek.com/v1', model: 'deepseek-flash', keyUrl: 'https://platform.deepseek.com/api_keys' },
+    { id: 'openrouter', name: 'OpenRouter', nameEn: 'OpenRouter', host: /openrouter\.ai/i, keyPrefix: /^sk-or-/i, url: 'https://openrouter.ai/api/v1', model: 'google/gemini-3.8-flash', keyUrl: 'https://openrouter.ai/settings/keys' },
+    { id: 'qwen', name: '阿里云百炼 (Qwen)', nameEn: 'Alibaba Bailian (Qwen)', host: /dashscope\.aliyuncs\.com/i, keyPrefix: null, url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max', keyUrl: 'https://bailian.console.aliyun.com/?apiKey=1' },
+    { id: 'glm', name: '智谱清言 (GLM)', nameEn: 'Zhipu AI (GLM)', host: /bigmodel\.cn/i, keyPrefix: null, url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
+    { id: 'openai', name: 'OpenAI 官方', nameEn: 'OpenAI Official', host: /api\.openai\.com/i, keyPrefix: /^sk-proj-/i, url: 'https://api.openai.com/v1', model: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys' },
+    { id: 'gemini_oai', name: 'Google Gemini (兼容端点)', nameEn: 'Google Gemini (OpenAI Compat)', host: /generativelanguage\.googleapis\.com/i, keyPrefix: /^AIza/i, url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey' },
+    { id: 'moonshot', name: '月之暗面 (Kimi)', nameEn: 'Moonshot (Kimi)', host: /moonshot\.cn/i, keyPrefix: null, url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', keyUrl: 'https://platform.moonshot.cn/console/api-keys' },
+    { id: 'siliconflow', name: '硅基流动 (SiliconFlow)', nameEn: 'SiliconFlow', host: /siliconflow\.cn/i, keyPrefix: null, url: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct', keyUrl: 'https://cloud.siliconflow.cn/account/ak' },
+    { id: 'groq', name: 'Groq', nameEn: 'Groq', host: /api\.groq\.com/i, keyPrefix: /^gsk_/i, url: 'https://api.groq.com/openai/v1', model: 'llama-3.2-11b-vision-preview', keyUrl: 'https://console.groq.com/keys' },
+    { id: 'xai', name: 'xAI (Grok)', nameEn: 'xAI (Grok)', host: /api\.x\.ai/i, keyPrefix: /^xai-/i, url: 'https://api.x.ai/v1', model: 'grok-2-vision-1212', keyUrl: 'https://console.x.ai/' },
+    { id: 'ollama', name: '本地 Ollama', nameEn: 'Local Ollama', host: /(localhost|127\.0\.0\.1):11434/i, keyPrefix: null, url: 'http://localhost:11434/v1', model: 'qwen2.5vl:7b', keyUrl: '' },
   ];
 
   // ==================== 2. 页面样式注入 ====================
@@ -1267,6 +1277,63 @@
   }
 
   // ==================== 3. 配置与缓存管理 ====================
+  function getLangSetting() {
+    const v = GM_getValue(SK.lang, 'auto');
+    return (v === 'zh' || v === 'en' || v === 'auto') ? v : 'auto';
+  }
+
+  function setLangSetting(v) {
+    GM_setValue(SK.lang, (v === 'zh' || v === 'en') ? v : 'auto');
+  }
+
+  function getEffectiveLang() {
+    const pref = getLangSetting();
+    if (pref === 'zh' || pref === 'en') return pref;
+    const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
+    return nav.startsWith('zh') ? 'zh' : 'en';
+  }
+
+  function isEn() {
+    return getEffectiveLang() === 'en';
+  }
+
+  function L(zh, en) {
+    return isEn() ? en : zh;
+  }
+
+  function getPlatformName(p = PLATFORM) {
+    return (isEn() ? PLATFORM_NAMES_EN[p] : PLATFORM_NAMES[p]) || p;
+  }
+
+  function getCatMeta(catKey) {
+    const base = CAT_WEIGHTS[catKey] || CAT_WEIGHTS.knowledge;
+    return {
+      ...base,
+      tag: isEn() ? base.tagEn : base.tag,
+      label: isEn() ? base.labelEn : base.label,
+    };
+  }
+
+  function getPresetName(k) {
+    const p = PRESETS[k] || PRESETS.auto;
+    return isEn() ? p.nameEn : p.name;
+  }
+
+  function getProviderName(p) {
+    return isEn() ? (p.nameEn || p.name) : p.name;
+  }
+
+  function getModeText(mode, catKey) {
+    if (isEn()) {
+      if (mode === 'deep_study') return catKey === 'entertainment' ? 'Must-Watch' : (catKey === 'ad' ? 'Top Ad' : 'Deep Watch');
+      if (mode === 'skip') return 'Skip';
+      return catKey === 'entertainment' ? 'Casual' : (catKey === 'ad' ? 'Watchable' : '2x Skim');
+    }
+    if (mode === 'deep_study') return catKey === 'entertainment' ? '必看' : (catKey === 'ad' ? '精品' : '精看');
+    if (mode === 'skip') return '跳过';
+    return catKey === 'entertainment' ? '下饭' : (catKey === 'ad' ? '可看' : '二倍速');
+  }
+
   function getEngine() {
     return GM_getValue(SK.engine, 'gemini_decisions') === 'openai_compat'
       ? 'openai_compat'
@@ -2863,7 +2930,9 @@
     const basePayload = {
       systemInstruction: {
         parts: [{
-          text: '你是犀利客观的内容锐评助手。请严格结合提供的素材与已判定的分数/赛道结果，输出一句 12~28 个汉字的中文锐评：直接点出核心看点、干货价值、槽点或具体商业带货/暗广/AI洗稿特征（如植入品牌、置顶预约、蹭无关标签）。只输出这一句话本身，不要加“锐评：”前缀、引号或换行。',
+          text: isEn()
+            ? 'You are a sharp, objective content critic. Based strictly on the provided material and scored category/metrics, output ONE concise English critique sentence (8-18 words): pinpoint the core value, highlight, flaw, or specific sponsored/ad/clickbait/AI-slop trait (e.g. brand plug, pinned promo, clickbait). Output ONLY the sentence itself with no prefix, quotes, or line breaks.'
+            : '你是犀利客观的内容锐评助手。请严格结合提供的素材与已判定的分数/赛道结果，输出一句 12~28 个汉字的中文锐评：直接点出核心看点、干货价值、槽点或具体商业带货/暗广/AI洗稿特征（如植入品牌、置顶预约、蹭无关标签）。只输出这一句话本身，不要加“锐评：”前缀、引号或换行。',
         }],
       },
       contents: [{ role: 'user', parts }],
@@ -2908,7 +2977,10 @@
     const isDy = bundle.platform === 'dy';
     const sysPromptLines = [
       '你是严谨的内容质量评估助手，打分必须克制、拉开区分度，严禁虚高打分。请严格输出一个合法 JSON 对象，不要包含 Markdown 代码块或任何多余文字：',
-      '{"content_category":"knowledge|entertainment|review_visual|ad","is_clickbait_or_ad":0~1,"is_ai_slop":0~1,"info_density":0~4,"entertainment_value":0~4,"production_quality":0~4,"watch_mode":"deep_study|2x_skim|skip","reason":"25字以内中文锐评"}',
+      isEn()
+        ? '{"content_category":"knowledge|entertainment|review_visual|ad","is_clickbait_or_ad":0~1,"is_ai_slop":0~1,"info_density":0~4,"entertainment_value":0~4,"production_quality":0~4,"watch_mode":"deep_study|2x_skim|skip","reason":"Concise English critique in 8-18 words"}'
+        : '{"content_category":"knowledge|entertainment|review_visual|ad","is_clickbait_or_ad":0~1,"is_ai_slop":0~1,"info_density":0~4,"entertainment_value":0~4,"production_quality":0~4,"watch_mode":"deep_study|2x_skim|skip","reason":"25字以内中文锐评"}',
+      ...(isEn() ? ['IMPORTANT: Write the "reason" field in concise English (8-18 words).'] : []),
       '【打分标尺（支持 0.5 步进，如 2.5 / 3.0）】',
       '1. 赛道归类：knowledge=科普/教程/流程图/攻略指南/书评影评/时政财经历史解析/健康科普/带实测讨论的数码问答；entertainment=游戏实况/舞台直拍/沉浸式吃播/日常Vlog/素人美食打卡避雷/网文吐槽/搞笑整活/影视游戏官方预告/音乐MV；review_visual=仅限数码硬件/汽车/摄影器材的正式横评对比与画质测试；ad=以商业推广/带货/直播预热为核心目的的内容（含创意广告片、品牌宣传片、恰饭专场、借热点/焦虑铺垫且中后段大篇幅植入或标签含品牌广告语的商单、买手带货穿搭与官方海报；仅独立正片中极简短的常规口播恰饭保持原赛道）。',
       '2. 分档基准（0~4分）：2.0=普通可看合格线；2.5=较好，有明显看点或实用参考；3.0=精品；3.5~4.0=极罕见神作。常规无剪辑直播录像与舞台直拍一般不超过 3.0（专业沉浸式吃播/ASMR 的“无加速无剪辑”属于核心看点，不受直播压分限制）。',
@@ -3000,7 +3072,7 @@
     const a = record.answers || {};
     const preset = PRESETS[getPresetKey()];
     const catKey = CAT_WEIGHTS[a?.content_category?.choice] ? a.content_category.choice : 'knowledge';
-    const catMeta = CAT_WEIGHTS[catKey];
+    const catMeta = getCatMeta(catKey);
     const w = preset.fixed || catMeta;
 
     const infoN = ((a?.info_density?.score ?? 2) / 4) * 10;
@@ -3045,14 +3117,14 @@
     if (isAdCat) {
       if (rawBase < 4.5 || aiProb >= 0.55) {
         effectiveBonus = Math.min(0, rawBonus);
-        if (rawBonus > 0) bonusNote = `原+${rawBonus}分，低质硬广已屏蔽热度加分`;
+        if (rawBonus > 0) bonusNote = L(`原+${rawBonus}分，低质硬广已屏蔽热度加分`, `was +${rawBonus}, muted for low-quality ad`);
       } else if (rawBonus > 0.2) {
         effectiveBonus = 0.2;
-        bonusNote = `原+${rawBonus}分，商业帖热度限幅`;
+        bonusNote = L(`原+${rawBonus}分，商业帖热度限幅`, `was +${rawBonus}, capped for sponsored post`);
       }
     } else if (isXhsConfirmedToxic) {
       effectiveBonus = Math.min(0, rawBonus);
-      if (rawBonus > 0) bonusNote = `原+${rawBonus}分，确认广告已屏蔽热度加分`;
+      if (rawBonus > 0) bonusNote = L(`原+${rawBonus}分，确认广告已屏蔽热度加分`, `was +${rawBonus}, muted for confirmed ad`);
     }
 
     let raw = rawBase - totalPen + effectiveBonus;
@@ -3138,12 +3210,7 @@
     const a = rec.answers || {};
     const r = computeResult(rec);
     const effectiveMode = getEffectiveMode(rec, r);
-    const modeTxt =
-      effectiveMode === 'deep_study'
-        ? (r.catKey === 'entertainment' ? '必看' : (r.catKey === 'ad' ? '精品' : '精看'))
-        : effectiveMode === 'skip'
-          ? '跳过'
-          : (r.catKey === 'entertainment' ? '下饭' : (r.catKey === 'ad' ? '可看' : '二倍速'));
+    const modeTxt = getModeText(effectiveMode, r.catKey);
 
     btn.classList.remove(
       'bds-loading', 'bds-error',
@@ -3154,75 +3221,93 @@
     else if (r.total >= 3.2) btn.classList.add('bds-score-low');
     else btn.classList.add('bds-score-skip');
 
-    btn.textContent = `${r.catMeta.tag} ${r.total}分 · ${modeTxt}`;
+    btn.textContent = isEn()
+      ? `${r.catMeta.tag} ${r.total} · ${modeTxt}`
+      : `${r.catMeta.tag} ${r.total}分 · ${modeTxt}`;
 
     const isYt = rec.platform === 'yt';
     const isXhs = rec.platform === 'xhs';
     const isDy = rec.platform === 'dy';
     const bonusSign = r.effectiveBonus > 0 ? `+${r.effectiveBonus}` : `${r.effectiveBonus}`;
     const bonusSuffix = r.bonusNote ? ` | ${r.bonusNote}` : '';
-    const durStr = rec.durationSec ? `${(rec.durationSec / 60).toFixed(1)}分钟` : '未知时长';
+    const durStr = rec.durationSec
+      ? (isEn() ? `${(rec.durationSec / 60).toFixed(1)}m` : `${(rec.durationSec / 60).toFixed(1)}分钟`)
+      : L('未知时长', 'unknown length');
 
     let modInfo;
     if (isXhs) {
       const imgCount = rec.imageCount || (rec.hasSprite ? 1 : 0);
       const xhsParts = [
-        rec.hasSubtitle ? '含笔记正文' : '仅标题(无正文)',
-        rec.fallbackText ? '配图降级纯文本' : (imgCount > 0 ? `含${imgCount}张配图` : '纯文本'),
+        rec.hasSubtitle ? L('含笔记正文', 'Post body') : L('仅标题(无正文)', 'Title only'),
+        rec.fallbackText ? L('配图降级纯文本', 'Images fallback to text') : (imgCount > 0 ? L(`含${imgCount}张配图`, `${imgCount} imgs`) : L('纯文本', 'Text only')),
       ];
       if (rec.commentSnippetCount > 0) {
-        xhsParts.push(`含${rec.commentSnippetCount}条热评`);
+        xhsParts.push(L(`含${rec.commentSnippetCount}条热评`, `${rec.commentSnippetCount} top comments`));
       }
       if (rec.hasProfileContext) {
-        xhsParts.push('含主页画像');
+        xhsParts.push(L('含主页画像', 'Profile context'));
       }
       modInfo = xhsParts.join(' / ');
     } else if (isDy) {
       const imgCount = rec.imageCount || (rec.hasSprite ? 1 : 0);
       const visLabel = rec.fallbackText
-        ? '图片降级纯文本'
+        ? L('图片降级纯文本', 'Images fallback to text')
         : (rec.visualSource === 'sprite'
-          ? '含预览雪碧图'
+          ? L('含预览雪碧图', 'Preview sprite')
           : (rec.visualSource === 'images'
-            ? `含${imgCount}张图文`
-            : (rec.hasSprite ? '含封面图' : '纯文本')));
+            ? L(`含${imgCount}张图文`, `${imgCount} images`)
+            : (rec.hasSprite ? L('含封面图', 'Thumbnail') : L('纯文本', 'Text only'))));
       const dyParts = [
-        rec.hasApiMeta ? '接口元数据' : '卡片DOM信息',
+        rec.hasApiMeta ? L('接口元数据', 'API metadata') : L('卡片DOM信息', 'Card DOM'),
         visLabel,
       ];
-      if (rec.isAds) dyParts.push('官方广告');
-      else if (rec.hasCommerceAnchor) dyParts.push('含商业锚点');
+      if (rec.isAds) dyParts.push(L('官方广告', 'Official Ad'));
+      else if (rec.hasCommerceAnchor) dyParts.push(L('含商业锚点', 'Commerce anchor'));
       modInfo = dyParts.join(' / ');
     } else if (rec.usedNativeVideo) {
       modInfo = rec.linkedYtBridge
-        ? `B站借道简介YT原链 → 原生视频直传 (${durStr})`
-        : `YouTube 原生视频直传 (${durStr})`;
+        ? L(`B站借道简介YT原链 → 原生视频直传 (${durStr})`, `Bilibili → YT native video (${durStr})`)
+        : L(`YouTube 原生视频直传 (${durStr})`, `YouTube native video (${durStr})`);
     } else if (isYt) {
-      const prefix = rec.fallbackFromVideo ? '原生直传降级→省钱模式' : `长视频/省钱模式 (${durStr})`;
+      const prefix = rec.fallbackFromVideo
+        ? L('原生直传降级→省钱模式', 'Native video fallback → Economy')
+        : L(`长视频/省钱模式 (${durStr})`, `Long/Economy mode (${durStr})`);
       const detail = [
-        rec.hasSubtitle ? '含字幕' : '无字幕(已防误杀)',
-        rec.fallbackText ? '封面风控降级纯文本' : (rec.hasSprite ? '含封面' : '纯文本'),
+        rec.hasSubtitle ? L('含字幕', 'Captions') : L('无字幕(已防误杀)', 'No captions'),
+        rec.fallbackText ? L('封面风控降级纯文本', 'Thumb fallback to text') : (rec.hasSprite ? L('含封面', 'Thumbnail') : L('纯文本', 'Text only')),
       ].join('/');
       modInfo = `${prefix} [${detail}]`;
     } else {
       const base = [
-        rec.hasSubtitle ? '含字幕' : '无字幕(已防误杀)',
-        rec.fallbackText ? '图片触发风控已自动降级纯文本' : (rec.hasSprite ? '含雪碧图' : '纯文本'),
+        rec.hasSubtitle ? L('含字幕', 'Captions') : L('无字幕(已防误杀)', 'No captions'),
+        rec.fallbackText ? L('图片触发风控已自动降级纯文本', 'Image fallback to text') : (rec.hasSprite ? L('含雪碧图', 'Sprite') : L('纯文本', 'Text only')),
       ].join(' / ');
-      modInfo = rec.fallbackFromVideo ? `YT原链直传降级→B站模式 (${base})` : base;
+      modInfo = rec.fallbackFromVideo ? L(`YT原链直传降级→B站模式 (${base})`, `YT fallback → Bilibili (${base})`) : base;
     }
 
-    const engLine = isXhs
-      ? (r.eng.hasDetailMetrics
-        ? `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 藏 ${r.eng.collect ?? 0} / 评 ${r.eng.comment ?? 0} / 藏赞 ${r.eng.favToLike}%${bonusSuffix})`
-        : `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 信息流卡片模式${bonusSuffix})`)
-      : (isDy
+    const engLine = isEn()
+      ? (isXhs
         ? (r.eng.hasDetailMetrics
-          ? `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 藏 ${r.eng.collect ?? 0} / 评 ${r.eng.comment ?? 0} / 转 ${r.eng.share ?? 0} / 藏赞 ${r.eng.favToLike}%${bonusSuffix})`
-          : `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 卡片预览模式${bonusSuffix})`)
-        : (isYt
-          ? `互动校准: ${bonusSign}分 (${r.eng.like ? `赞播 ${r.eng.likeRate}%` : '点赞未公开'}${bonusSuffix})`
-          : `互动校准: ${bonusSign}分 (赞播 ${r.eng.likeRate}% / 币播 ${r.eng.coinRate}% / 藏赞 ${r.eng.favToLike}%${bonusSuffix})`));
+          ? `Engagement: ${bonusSign} (Likes ${r.eng.like} / Saves ${r.eng.collect ?? 0} / Comments ${r.eng.comment ?? 0} / Save/Like ${r.eng.favToLike}%${bonusSuffix})`
+          : `Engagement: ${bonusSign} (Likes ${r.eng.like} / Feed card${bonusSuffix})`)
+        : (isDy
+          ? (r.eng.hasDetailMetrics
+            ? `Engagement: ${bonusSign} (Likes ${r.eng.like} / Saves ${r.eng.collect ?? 0} / Comments ${r.eng.comment ?? 0} / Shares ${r.eng.share ?? 0} / Save/Like ${r.eng.favToLike}%${bonusSuffix})`
+            : `Engagement: ${bonusSign} (Likes ${r.eng.like} / Card preview${bonusSuffix})`)
+          : (isYt
+            ? `Engagement: ${bonusSign} (${r.eng.like ? `Like/View ${r.eng.likeRate}%` : 'Likes hidden'}${bonusSuffix})`
+            : `Engagement: ${bonusSign} (Like ${r.eng.likeRate}% / Coin ${r.eng.coinRate}% / Save/Like ${r.eng.favToLike}%${bonusSuffix})`)))
+      : (isXhs
+        ? (r.eng.hasDetailMetrics
+          ? `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 藏 ${r.eng.collect ?? 0} / 评 ${r.eng.comment ?? 0} / 藏赞 ${r.eng.favToLike}%${bonusSuffix})`
+          : `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 信息流卡片模式${bonusSuffix})`)
+        : (isDy
+          ? (r.eng.hasDetailMetrics
+            ? `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 藏 ${r.eng.collect ?? 0} / 评 ${r.eng.comment ?? 0} / 转 ${r.eng.share ?? 0} / 藏赞 ${r.eng.favToLike}%${bonusSuffix})`
+            : `互动校准: ${bonusSign}分 (赞 ${r.eng.like} / 卡片预览模式${bonusSuffix})`)
+          : (isYt
+            ? `互动校准: ${bonusSign}分 (${r.eng.like ? `赞播 ${r.eng.likeRate}%` : '点赞未公开'}${bonusSuffix})`
+            : `互动校准: ${bonusSign}分 (赞播 ${r.eng.likeRate}% / 币播 ${r.eng.coinRate}% / 藏赞 ${r.eng.favToLike}%${bonusSuffix})`)));
 
     const baseEngineName = rec.engineLabel || GEMINI_MODEL;
     const fullEngineLabel = rec.reasonModel ? `${baseEngineName} + ${rec.reasonModel}` : baseEngineName;
@@ -3231,18 +3316,24 @@
       : baseEngineName;
 
     btn._bdsTipData = {
-      presetName: PRESETS[getPresetKey()].name,
+      presetName: getPresetName(getPresetKey()),
       engineLabel: shortEngineLabel,
       engineFullLabel: fullEngineLabel,
       catLabel: r.catMeta.label,
       total: r.total,
       modeTxt,
-      dimsLine: `干货: ${(a?.info_density?.score ?? 0).toFixed(2)}/4 | 趣味: ${(a?.entertainment_value?.score ?? 0).toFixed(2)}/4 | 制作: ${(a?.production_quality?.score ?? 0).toFixed(2)}/4`,
-      riskLine: `标题党/软广: ${Math.round((a?.is_clickbait_or_ad?.noul ?? 0) * 100)}% | AI洗稿: ${Math.round((a?.is_ai_slop?.noul ?? 0) * 100)}%`,
+      dimsLine: isEn()
+        ? `Info: ${(a?.info_density?.score ?? 0).toFixed(2)}/4 | Fun: ${(a?.entertainment_value?.score ?? 0).toFixed(2)}/4 | Prod: ${(a?.production_quality?.score ?? 0).toFixed(2)}/4`
+        : `干货: ${(a?.info_density?.score ?? 0).toFixed(2)}/4 | 趣味: ${(a?.entertainment_value?.score ?? 0).toFixed(2)}/4 | 制作: ${(a?.production_quality?.score ?? 0).toFixed(2)}/4`,
+      riskLine: isEn()
+        ? `Clickbait/Ad: ${Math.round((a?.is_clickbait_or_ad?.noul ?? 0) * 100)}% | AI Slop: ${Math.round((a?.is_ai_slop?.noul ?? 0) * 100)}%`
+        : `标题党/软广: ${Math.round((a?.is_clickbait_or_ad?.noul ?? 0) * 100)}% | AI洗稿: ${Math.round((a?.is_ai_slop?.noul ?? 0) * 100)}%`,
       engLine,
-      modLine: `输入状态: ${modInfo}`,
+      modLine: `${L('输入状态', 'Input')}: ${modInfo}`,
       reason: rec.reason || '',
-      footLine: `输入 tokens: ${rec.usage?.total_input_tokens ?? '?'} | Shift+点击可强制重测`,
+      footLine: isEn()
+        ? `Input tokens: ${rec.usage?.total_input_tokens ?? '?'} | Shift+Click to re-score`
+        : `输入 tokens: ${rec.usage?.total_input_tokens ?? '?'} | Shift+点击可强制重测`,
     };
     btn.removeAttribute('title');
     applyCardDimming(btn, rec);
@@ -3294,7 +3385,7 @@
       rBox.className = 'bds-tip-reason';
       const tag = document.createElement('span');
       tag.className = 'bds-tip-reason-tag';
-      tag.textContent = '锐评';
+      tag.textContent = L('锐评', 'Critique');
       rBox.append(tag, document.createTextNode(d.reason));
       el.appendChild(rBox);
     }
@@ -3359,14 +3450,14 @@
     const engine = getEngine();
     if (engine === 'gemini_decisions' && !getGeminiKey()) {
       if (opts.silent) return 'no_config';
-      const k = prompt('请输入 Google AI Studio 的 GEMINI_API_KEY：');
+      const k = prompt(L('请输入 Google AI Studio 的 GEMINI_API_KEY：', 'Enter your Google AI Studio GEMINI_API_KEY:'));
       if (!k) return false;
       setGeminiKey(k);
     } else if (engine === 'openai_compat') {
       const cfg = getOaiCfg();
       if (!cfg.baseUrl || !cfg.model) {
         if (opts.silent) return 'no_config';
-        alert('请先在右下角「🎯 AI 评分」面板填写 OpenAI 兼容接口的 Base URL 和模型名。');
+        alert(L('请先在右下角「🎯 评分」设置面板填写 OpenAI 兼容接口的 Base URL 和模型名。', 'Please fill in the OpenAI-compatible Base URL and Model in the "🎯 Score" settings panel first.'));
         return false;
       }
     }
@@ -3384,7 +3475,7 @@
       'bds-error', 'bds-score-high', 'bds-score-mid', 'bds-score-low', 'bds-score-skip'
     );
     btn.classList.add('bds-loading');
-    btn.textContent = '分析中...';
+    btn.textContent = L('分析中...', 'Scoring...');
 
     try {
       const fetchOpts = { disableNativeVideo: Boolean(opts.noNativeVideo) };
@@ -3412,13 +3503,13 @@
           }
         }
       } else if (bundle.preferNativeVideo) {
-        btn.textContent = '看片中...';
+        btn.textContent = L('看片中...', 'Watching...');
         try {
           out = await callGeminiDecisions(bundle, getGeminiKey(), true);
           usedNativeVideo = true;
         } catch {
           fallbackFromVideo = true;
-          btn.textContent = '降级分析...';
+          btn.textContent = L('降级分析...', 'Fallback...');
           if (bundle.captionBaseUrl && !bundle.subtitleText) {
             bundle.subtitleText = await fetchYtCaptionText(bundle.captionBaseUrl);
           }
@@ -3489,7 +3580,7 @@
             )
           );
           if (needReason) {
-            btn.textContent = '写锐评...';
+            btn.textContent = L('写锐评...', 'Critiquing...');
             if (usedNativeVideo) {
               // 原生看片模式下顺手补抓低成本字幕与封面给 Flash-Lite，避免重复消耗视频流额度
               if (bundle.captionBaseUrl && !bundle.subtitleText) {
@@ -3550,9 +3641,9 @@
     } catch (err) {
       btn.classList.remove('bds-loading');
       btn.classList.add('bds-error');
-      btn.textContent = '重试';
+      btn.textContent = L('重试', 'Retry');
       btn._bdsTipData = null;
-      btn.title = `失败: ${err.message}\n点击重试`;
+      btn.title = L(`失败: ${err.message}\n点击重试`, `Failed: ${err.message}\nClick to retry`);
       return false;
     } finally {
       inFlightKeys.delete(cacheKey);
@@ -3886,12 +3977,12 @@
     if (rankDrawerEl && rankDrawerEl.isConnected) return rankDrawerEl;
     const drawer = makeEl('div', 'bds-rank-drawer');
     const header = makeEl('div', 'bds-rank-header');
-    const title = makeEl('div', 'bds-rank-title', `📋 ${PLATFORM_NAMES[PLATFORM]}评分榜单`);
+    const title = makeEl('div', 'bds-rank-title', L(`📋 ${getPlatformName()}评分榜单`, `📋 ${getPlatformName()} Score Ranking`));
     const actions = makeEl('div', 'bds-rank-actions');
-    const refreshBtn = makeEl('button', 'bds-rank-icon-btn', '↻ 刷新');
+    const refreshBtn = makeEl('button', 'bds-rank-icon-btn', L('↻ 刷新', '↻ Refresh'));
     refreshBtn.addEventListener('click', () => renderRankDrawer());
     const closeBtn = makeEl('button', 'bds-rank-icon-btn', '✕');
-    closeBtn.title = '关闭榜单';
+    closeBtn.title = L('关闭榜单', 'Close Ranking');
     closeBtn.addEventListener('click', () => {
       drawer.classList.remove('open');
       updateSortBtnUI();
@@ -3903,9 +3994,9 @@
     const statsEl = makeEl('span', '', '');
     const filters = makeEl('div', 'bds-rank-filters');
     const filterDefs = [
-      ['all', '全部'],
-      ['no_ad', '去广告'],
-      ['watchable', '仅可看'],
+      ['all', L('全部', 'All')],
+      ['no_ad', L('去广告', 'No Ads')],
+      ['watchable', L('仅可看', 'Watchable')],
     ];
     const chipMap = new Map();
     filterDefs.forEach(([k, label]) => {
@@ -3977,26 +4068,42 @@
     });
 
     items.sort((a, b) => a.sk.cssOrder - b.sk.cssOrder);
-    statsEl.textContent = `已评 ${cntHigh + cntMid + cntAd + cntSkip} 条 · 高分 ${cntHigh} · 广 ${cntAd} · 跳过 ${cntSkip}`;
+    statsEl.textContent = isEn()
+      ? `Scored ${cntHigh + cntMid + cntAd + cntSkip} · High ${cntHigh} · Ad ${cntAd} · Skip ${cntSkip}`
+      : `已评 ${cntHigh + cntMid + cntAd + cntSkip} 条 · 高分 ${cntHigh} · 广 ${cntAd} · 跳过 ${cntSkip}`;
 
     if (!items.length) {
-      const empty = makeEl('div', 'bds-rank-empty', '当前页还没有符合条件的已评分卡片。\n先点击「⚡ 扫描当前屏」或开启自动扫描后再查看榜单。');
+      const empty = makeEl(
+        'div',
+        'bds-rank-empty',
+        L(
+          '当前页还没有符合条件的已评分卡片。\n先点击「⚡ 扫描当前屏」或开启自动扫描后再查看榜单。',
+          'No matching scored cards on this page yet.\nClick "⚡ Scan Screen" or enable Auto-Scan first.'
+        )
+      );
       listEl.appendChild(empty);
       return;
     }
 
-    const tierLabels = {
-      1: '🌟 普通高分 (≥7.5)',
-      2: '👍 普通可看 (4.0 ~ 7.4)',
-      3: '🏷️ 商业推广 · 可看/精品 (广)',
-      4: '⛔ 低分跳过 (<4.0)',
-    };
+    const tierLabels = isEn()
+      ? {
+        1: '🌟 Top Picks (≥7.5)',
+        2: '👍 Watchable (4.0 ~ 7.4)',
+        3: '🏷️ Sponsored · Watchable/Top (Ad)',
+        4: '⛔ Low Score / Skip (<4.0)',
+      }
+      : {
+        1: '🌟 普通高分 (≥7.5)',
+        2: '👍 普通可看 (4.0 ~ 7.4)',
+        3: '🏷️ 商业推广 · 可看/精品 (广)',
+        4: '⛔ 低分跳过 (<4.0)',
+      };
     let lastTier = -1;
 
     items.forEach(({ id, rec, sk, snap }) => {
       if (sk.tier !== lastTier) {
         lastTier = sk.tier;
-        listEl.appendChild(makeEl('div', 'bds-rank-tier', tierLabels[sk.tier] || '其他'));
+        listEl.appendChild(makeEl('div', 'bds-rank-tier', tierLabels[sk.tier] || L('其他', 'Other')));
       }
 
       const row = makeEl('div', `bds-rank-item${sk.tier === 4 ? ' is-skip' : ''}`);
@@ -4011,19 +4118,18 @@
 
       const body = makeEl('div', 'bds-rank-body');
       const top = makeEl('div', 'bds-rank-top');
-      const modeTxt =
-        sk.mode === 'deep_study'
-          ? (sk.r.catKey === 'entertainment' ? '必看' : (sk.r.catKey === 'ad' ? '精品' : '精看'))
-          : sk.mode === 'skip'
-            ? '跳过'
-            : (sk.r.catKey === 'entertainment' ? '下饭' : (sk.r.catKey === 'ad' ? '可看' : '二倍速'));
+      const modeTxt = getModeText(sk.mode, sk.r.catKey);
       const scoreCls =
         sk.score >= 7.5 ? 'bds-score-high' : (sk.score >= 5.2 ? 'bds-score-mid' : (sk.score >= 3.2 ? 'bds-score-low' : 'bds-score-skip'));
-      const pill = makeEl('span', `bds-rank-pill ${scoreCls}`, `${sk.r.catMeta.tag} ${sk.score}分 · ${modeTxt}`);
+      const pill = makeEl(
+        'span',
+        `bds-rank-pill ${scoreCls}`,
+        isEn() ? `${sk.r.catMeta.tag} ${sk.score} · ${modeTxt}` : `${sk.r.catMeta.tag} ${sk.score}分 · ${modeTxt}`
+      );
       const targetUrl = buildItemUrl(id, snap);
-      const locateBtn = makeEl('button', 'bds-rank-open', '◎ 定位');
+      const locateBtn = makeEl('button', 'bds-rank-open', L('◎ 定位', '◎ Locate'));
       locateBtn.type = 'button';
-      locateBtn.title = '在当前页面中定位该卡片';
+      locateBtn.title = L('在当前页面中定位该卡片', 'Scroll to this card on the page');
       locateBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         const liveBtn =
@@ -4041,10 +4147,10 @@
           }, 1800);
           return;
         }
-        locateBtn.textContent = '不在当前页';
+        locateBtn.textContent = L('不在当前页', 'Not on page');
         clearTimeout(locateBtn._bdsHintTimer);
         locateBtn._bdsHintTimer = setTimeout(() => {
-          locateBtn.textContent = '◎ 定位';
+          locateBtn.textContent = L('◎ 定位', '◎ Locate');
         }, 1500);
       });
       top.append(pill, locateBtn);
@@ -4052,17 +4158,17 @@
       const titleEl = makeEl('div', 'bds-rank-name', rec.title || snap.title || id);
       const metaParts = [];
       if (snap.author) metaParts.push(snap.author);
-      if (rec.stat?.like) metaParts.push(`赞 ${rec.stat.like}`);
-      else if (snap.likeText) metaParts.push(`赞 ${snap.likeText}`);
+      if (rec.stat?.like) metaParts.push(L(`赞 ${rec.stat.like}`, `Likes ${rec.stat.like}`));
+      else if (snap.likeText) metaParts.push(L(`赞 ${snap.likeText}`, `Likes ${snap.likeText}`));
       if (rec.engineLabel) metaParts.push(rec.engineLabel);
       const metaEl = makeEl('div', 'bds-rank-meta', metaParts.join(' · '));
 
       body.append(top, titleEl, metaEl);
       if (rec.reason) {
-        body.appendChild(makeEl('div', 'bds-rank-reason', `锐评：${rec.reason}`));
+        body.appendChild(makeEl('div', 'bds-rank-reason', `${L('锐评：', 'Critique: ')}${rec.reason}`));
       }
       row.appendChild(body);
-      row.title = '点击在新标签页打开';
+      row.title = L('点击在新标签页打开', 'Click to open in new tab');
 
       row.addEventListener('click', () => {
         window.open(targetUrl, '_blank', 'noopener');
@@ -4107,8 +4213,8 @@
     btn.className = 'bds-btn';
     btn.dataset.vid = videoId;
     btn.dataset.inline = inline ? '1' : '0';
-    btn.textContent = 'AI 评分';
-    btn.title = '点击使用 AI 为该视频打分';
+    btn.textContent = L('AI 评分', 'AI Score');
+    btn.title = L('点击使用 AI 为该视频打分', 'Click to score with AI');
 
     btn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -4596,6 +4702,10 @@
       if (rec) {
         renderBtn(b, rec);
       } else {
+        if (!b.classList.contains('bds-loading') && !b.classList.contains('bds-error')) {
+          b.textContent = L('AI 评分', 'AI Score');
+          b.title = L('点击使用 AI 为该视频打分', 'Click to score with AI');
+        }
         applyCardDimming(b, null);
       }
     });
@@ -4611,7 +4721,28 @@
     return el;
   }
 
-  function buildDock() {
+  let dockResizeHandler = null;
+
+  function applyLanguageChange() {
+    hideTooltipNow();
+    const drawerWasOpen = Boolean(rankDrawerEl && rankDrawerEl.classList.contains('open'));
+    if (rankDrawerEl) {
+      rankDrawerEl.remove();
+      rankDrawerEl = null;
+    }
+    const oldDock = document.querySelector('.bds-dock');
+    if (oldDock) oldDock.remove();
+    buildDock({ keepOpen: true });
+    if (drawerWasOpen) {
+      const d = ensureRankDrawer();
+      renderRankDrawer();
+      d.classList.add('open');
+      updateSortBtnUI();
+    }
+    refreshAllRenderedCards();
+  }
+
+  function buildDock(opts = {}) {
     if (document.querySelector('.bds-dock')) return;
     const dock = makeEl('div', 'bds-dock');
     const panel = makeEl('div', 'bds-dock-panel');
@@ -4620,7 +4751,7 @@
     const engSel = makeEl('select', 'bds-panel-select');
     [
       ['gemini_decisions', 'Gemini Decisions'],
-      ['openai_compat', 'OpenAI 兼容 (含锐评)'],
+      ['openai_compat', L('OpenAI 兼容 (含锐评)', 'OpenAI Compat (w/ Critique)')],
     ].forEach(([v, t]) => {
       const o = makeEl('option', '', t);
       o.value = v;
@@ -4645,32 +4776,35 @@
     gemKeyInput.placeholder = 'AIza...';
     gemKeyInput.addEventListener('input', () => setGeminiKey(gemKeyInput.value));
 
-    const gemSave = makeEl('button', 'bds-save-inline', '保存');
+    const gemSave = makeEl('button', 'bds-save-inline', L('保存', 'Save'));
     gemSave.type = 'button';
-    gemSave.title = '改动已自动保存，点击可手动确认';
+    gemSave.title = L('改动已自动保存，点击可手动确认', 'Changes auto-save; click to confirm');
     gemSave.addEventListener('click', () => {
       setGeminiKey(gemKeyInput.value);
-      gemSave.textContent = '已保存 ✓';
+      gemSave.textContent = L('已保存 ✓', 'Saved ✓');
       setTimeout(() => {
-        gemSave.textContent = '保存';
+        gemSave.textContent = L('保存', 'Save');
       }, 1200);
     });
 
     const gemRow1 = makeEl('div', 'bds-grid-2');
     const gemProvCell = makeEl('div', 'bds-cell');
     gemProvCell.append(
-      makeEl('div', 'bds-field-label', 'API 服务商'),
+      makeEl('div', 'bds-field-label', L('API 服务商', 'API Provider')),
       makeEl('div', 'bds-static-val', 'Google AI Studio')
     );
     const gemReasonSel = makeEl('select', 'bds-panel-select');
     const curGemReason = getGeminiReasonMode();
-    GEMINI_REASON_OPTS.forEach(([v, t]) => {
-      const o = makeEl('option', '', t);
+    GEMINI_REASON_OPTS.forEach(([v, zh, en]) => {
+      const o = makeEl('option', '', L(zh, en));
       o.value = v;
       if (v === curGemReason) o.selected = true;
       gemReasonSel.appendChild(o);
     });
-    gemReasonSel.title = `开启后使用同一 API Key 叠加调用 ${GEMINI_REASON_MODEL} 生成一句中文锐评（失败不影响打分）`;
+    gemReasonSel.title = L(
+      `开启后使用同一 API Key 叠加调用 ${GEMINI_REASON_MODEL} 生成一句中文锐评（失败不影响打分）`,
+      `Uses the same API Key with ${GEMINI_REASON_MODEL} to generate a 1-line critique (scoring still works if it fails)`
+    );
     gemReasonSel.addEventListener('change', () => {
       setGeminiReasonMode(gemReasonSel.value);
       gemReasonSel.blur();
@@ -4678,7 +4812,7 @@
 
     const gemModeCell = makeEl('div', 'bds-cell');
     gemModeCell.append(
-      makeEl('div', 'bds-field-label', '附带锐评'),
+      makeEl('div', 'bds-field-label', L('附带锐评', 'Critique')),
       gemReasonSel
     );
     gemRow1.append(gemProvCell, gemModeCell);
@@ -4686,21 +4820,21 @@
     const gemRow2 = makeEl('div', 'bds-cell');
     const gemUrlPill = makeEl('div', 'bds-static-val', GEMINI_ENDPOINT);
     gemUrlPill.title = GEMINI_ENDPOINT;
-    gemRow2.append(makeEl('div', 'bds-field-label', 'API 端点'), gemUrlPill);
+    gemRow2.append(makeEl('div', 'bds-field-label', L('API 端点', 'API Endpoint')), gemUrlPill);
 
     const gemRow3 = makeEl('div', 'bds-grid-2');
     const gemModCell = makeEl('div', 'bds-cell');
     gemModCell.append(
-      makeEl('div', 'bds-field-label', '模型名（自动匹配）'),
+      makeEl('div', 'bds-field-label', L('模型名（自动匹配）', 'Model (Auto)')),
       makeEl('div', 'bds-static-val', GEMINI_MODEL)
     );
     const gemKeyCell = makeEl('div', 'bds-cell');
     const gemKeyLabelRow = makeEl('div', 'bds-label-row');
-    const gemKeyLink = makeEl('a', 'bds-key-link', '获取 Key ↗');
+    const gemKeyLink = makeEl('a', 'bds-key-link', L('获取 Key ↗', 'Get Key ↗'));
     gemKeyLink.href = GEMINI_KEY_URL;
     gemKeyLink.target = '_blank';
     gemKeyLink.rel = 'noopener noreferrer';
-    gemKeyLink.title = '前往 Google AI Studio 申请 API Key';
+    gemKeyLink.title = L('前往 Google AI Studio 申请 API Key', 'Get a free API Key on Google AI Studio');
     gemKeyLabelRow.append(makeEl('div', 'bds-field-label', 'API Key'), gemSave, gemKeyLink);
     gemKeyCell.append(gemKeyLabelRow, gemKeyInput);
     gemRow3.append(gemModCell, gemKeyCell);
@@ -4708,11 +4842,11 @@
     gemBox.append(gemRow1, gemRow2, gemRow3);
 
     // YouTube 长短视频分流策略
-    const ytLabel = makeEl('div', 'bds-field-label', 'YT 分析方式');
+    const ytLabel = makeEl('div', 'bds-field-label', L('YT 分析方式', 'YT Analysis'));
     const ytSel = makeEl('select', 'bds-panel-select');
     const curLim = String(getYtShortLimit());
-    YT_LIMIT_OPTS.forEach(([v, t]) => {
-      const o = makeEl('option', '', t);
+    YT_LIMIT_OPTS.forEach(([v, zh, en]) => {
+      const o = makeEl('option', '', L(zh, en));
       o.value = v;
       if (v === curLim) o.selected = true;
       ytSel.appendChild(o);
@@ -4721,14 +4855,17 @@
       setYtShortLimit(ytSel.value);
       ytSel.blur();
     });
-    ytSel.title = 'YouTube 视频分析方式（Gemini 模式下短片看画面，长视频读字幕）';
+    ytSel.title = L(
+      'YouTube 视频分析方式（Gemini 模式下短片看画面，长视频读字幕）',
+      'YouTube analysis mode (Gemini sends native video for short clips, captions for longer videos)'
+    );
 
     // B站搬运视频原链借道策略
-    const biliLabel = makeEl('div', 'bds-field-label', 'B站原链借道');
+    const biliLabel = makeEl('div', 'bds-field-label', L('B站原链借道', 'Bili YT Bridge'));
     const biliSel = makeEl('select', 'bds-panel-select');
     const curBridge = getBiliBridge();
-    BILI_BRIDGE_OPTS.forEach(([v, t]) => {
-      const o = makeEl('option', '', t);
+    BILI_BRIDGE_OPTS.forEach(([v, zh, en]) => {
+      const o = makeEl('option', '', L(zh, en));
       o.value = v;
       if (v === curBridge) o.selected = true;
       biliSel.appendChild(o);
@@ -4737,7 +4874,10 @@
       setBiliBridge(biliSel.value);
       biliSel.blur();
     });
-    biliSel.title = 'B站视频简介含 YouTube 原片链接时，是否借道直传原片（Gemini 模式下生效）';
+    biliSel.title = L(
+      'B站视频简介含 YouTube 原片链接时，是否借道直传原片（Gemini 模式下生效）',
+      'When a Bilibili description links to a YouTube source, analyze the YT video directly (Gemini mode)'
+    );
 
     // OpenAI 兼容配置区（与 Gemini 配置区保持完全一致的 3 行尺寸）
     const oaiBox = makeEl('div', 'bds-engine-box');
@@ -4745,11 +4885,11 @@
 
     const provSel = makeEl('select', 'bds-panel-select');
     OAI_PROVIDERS.forEach((p) => {
-      const o = makeEl('option', '', p.name);
+      const o = makeEl('option', '', getProviderName(p));
       o.value = p.id;
       provSel.appendChild(o);
     });
-    const customOpt = makeEl('option', '', '自定义接口');
+    const customOpt = makeEl('option', '', L('自定义接口', 'Custom Endpoint'));
     customOpt.value = 'custom';
     provSel.appendChild(customOpt);
 
@@ -4772,7 +4912,7 @@
     keyInput.setAttribute('data-form-type', 'other');
     keyInput.style.setProperty('-webkit-text-security', 'disc');
     keyInput.value = cfg.apiKey;
-    keyInput.placeholder = 'sk-... (Ollama可空)';
+    keyInput.placeholder = L('sk-... (Ollama可空)', 'sk-... (optional for Ollama)');
 
     const modInput = makeEl('input', 'bds-panel-input');
     modInput.value = cfg.model;
@@ -4794,7 +4934,7 @@
     }
     syncProviderSelectFromUrl();
 
-    const oaiKeyLink = makeEl('a', 'bds-key-link', '获取 Key ↗');
+    const oaiKeyLink = makeEl('a', 'bds-key-link', L('获取 Key ↗', 'Get Key ↗'));
     oaiKeyLink.target = '_blank';
     oaiKeyLink.rel = 'noopener noreferrer';
 
@@ -4802,7 +4942,7 @@
       const p = OAI_PROVIDERS.find((item) => item.id === provSel.value) || detectProviderByUrl(urlInput.value);
       if (p && p.keyUrl) {
         oaiKeyLink.href = p.keyUrl;
-        oaiKeyLink.title = `前往 ${p.name} 控制台获取 API Key`;
+        oaiKeyLink.title = L(`前往 ${getProviderName(p)} 控制台获取 API Key`, `Get API Key from ${getProviderName(p)}`);
         oaiKeyLink.style.display = '';
       } else {
         oaiKeyLink.removeAttribute('href');
@@ -4813,9 +4953,9 @@
 
     const visSel = makeEl('select', 'bds-panel-select');
     [
-      ['auto', '自动识别'],
-      ['on', '强制传雪碧图'],
-      ['off', '仅传纯文本'],
+      ['auto', L('自动识别', 'Auto Detect')],
+      ['on', L('强制传雪碧图', 'Always Vision')],
+      ['off', L('仅传纯文本', 'Text Only')],
     ].forEach(([v, t]) => {
       const o = makeEl('option', '', t);
       o.value = v;
@@ -4876,30 +5016,30 @@
       visSel.blur();
     });
 
-    const oaiSave = makeEl('button', 'bds-save-inline', '保存');
+    const oaiSave = makeEl('button', 'bds-save-inline', L('保存', 'Save'));
     oaiSave.type = 'button';
-    oaiSave.title = '改动已自动保存，点击可手动确认';
+    oaiSave.title = L('改动已自动保存，点击可手动确认', 'Changes auto-save; click to confirm');
     oaiSave.addEventListener('click', () => {
       persistOaiCfg();
-      oaiSave.textContent = '已保存 ✓';
+      oaiSave.textContent = L('已保存 ✓', 'Saved ✓');
       setTimeout(() => {
-        oaiSave.textContent = '保存';
+        oaiSave.textContent = L('保存', 'Save');
       }, 1200);
     });
 
     const oaiRow1 = makeEl('div', 'bds-grid-2');
     const provCell = makeEl('div', 'bds-cell');
-    provCell.append(makeEl('div', 'bds-field-label', 'API 服务商'), provSel);
+    provCell.append(makeEl('div', 'bds-field-label', L('API 服务商', 'API Provider')), provSel);
     const visCell = makeEl('div', 'bds-cell');
-    visCell.append(makeEl('div', 'bds-field-label', '图片视觉输入'), visSel);
+    visCell.append(makeEl('div', 'bds-field-label', L('图片视觉输入', 'Vision Input')), visSel);
     oaiRow1.append(provCell, visCell);
 
     const oaiRow2 = makeEl('div', 'bds-cell');
-    oaiRow2.append(makeEl('div', 'bds-field-label', 'Base URL（支持手动修改）'), urlInput);
+    oaiRow2.append(makeEl('div', 'bds-field-label', L('Base URL（支持手动修改）', 'Base URL (Editable)')), urlInput);
 
     const oaiRow3 = makeEl('div', 'bds-grid-2');
     const modCell = makeEl('div', 'bds-cell');
-    modCell.append(makeEl('div', 'bds-field-label', '模型名（自动匹配）'), modInput);
+    modCell.append(makeEl('div', 'bds-field-label', L('模型名（自动匹配）', 'Model (Auto)')), modInput);
     const keyCell = makeEl('div', 'bds-cell');
     const oaiKeyLabelRow = makeEl('div', 'bds-label-row');
     oaiKeyLabelRow.append(makeEl('div', 'bds-field-label', 'API Key'), oaiSave, oaiKeyLink);
@@ -4940,14 +5080,14 @@
         gemKeyInput.value = getGeminiKey();
       }
       if (!isOai) {
-        engSel.title = `当前已自动匹配模型：${GEMINI_MODEL}`;
+        engSel.title = L(`当前已自动匹配模型：${GEMINI_MODEL}`, `Auto-selected model: ${GEMINI_MODEL}`);
       } else {
         const matched = detectProviderByUrl(urlInput.value);
         if (matched && !modInput.value.trim()) {
           modInput.value = matched.model;
         }
         syncOaiKeyLink();
-        engSel.title = `当前兼容模型：${modInput.value || '未填写'}`;
+        engSel.title = L(`当前兼容模型：${modInput.value || '未填写'}`, `Current model: ${modInput.value || 'Not set'}`);
       }
       updatePanelLayout();
     }
@@ -4960,8 +5100,8 @@
 
     // 2. 评分模式切换
     const preSel = makeEl('select', 'bds-panel-select');
-    Object.entries(PRESETS).forEach(([k, v]) => {
-      const o = makeEl('option', '', v.name);
+    Object.entries(PRESETS).forEach(([k]) => {
+      const o = makeEl('option', '', getPresetName(k));
       o.value = k;
       if (k === getPresetKey()) o.selected = true;
       preSel.appendChild(o);
@@ -4975,20 +5115,23 @@
     // 3. 自动扫描（按平台独立开关）与低分降噪配置
     const autoSel = makeEl('select', 'bds-panel-select');
     [
-      ['off', '关闭（手动触发）'],
-      ['on', '开启（停留 1.2s）'],
+      ['off', L('关闭（手动触发）', 'Off (Manual)')],
+      ['on', L('开启（停留 1.2s）', 'On (1.2s dwell)')],
     ].forEach(([v, t]) => {
       const o = makeEl('option', '', t);
       o.value = v;
       if ((v === 'on') === getAutoScanEnabled()) o.selected = true;
       autoSel.appendChild(o);
     });
-    autoSel.title = `仅控制当前平台（${PLATFORM_NAMES[PLATFORM]}）的自动扫描；YouTube 自动扫描时强制只读字幕/封面省钱`;
+    autoSel.title = L(
+      `仅控制当前平台（${getPlatformName()}）的自动扫描；YouTube 自动扫描时强制只读字幕/封面省钱`,
+      `Controls auto-scan for ${getPlatformName()} only; YouTube auto-scan uses captions/thumb to save quota`
+    );
 
     const capSel = makeEl('select', 'bds-panel-select');
     const curCap = String(getAutoScanCap());
-    AUTO_SCAN_CAP_OPTS.forEach(([v, t]) => {
-      const o = makeEl('option', '', t);
+    AUTO_SCAN_CAP_OPTS.forEach(([v, zh, en]) => {
+      const o = makeEl('option', '', L(zh, en));
       o.value = v;
       if (v === curCap) o.selected = true;
       capSel.appendChild(o);
@@ -5004,8 +5147,8 @@
 
     const dimSel = makeEl('select', 'bds-panel-select');
     [
-      ['1', '半透明弱化（推荐）'],
-      ['0', '保持原样'],
+      ['1', L('半透明弱化（推荐）', 'Dim Cards (Recommended)')],
+      ['0', L('保持原样', 'Keep Normal')],
     ].forEach(([v, t]) => {
       const o = makeEl('option', '', t);
       o.value = v;
@@ -5021,14 +5164,14 @@
     const autoStatusPill = makeEl('div', 'bds-static-val', '');
     const autoResetBtn = makeEl('button', 'bds-mini-reset', '↻');
     autoResetBtn.type = 'button';
-    autoResetBtn.title = '重置本页自动扫描计数并恢复扫描';
+    autoResetBtn.title = L('重置本页自动扫描计数并恢复扫描', 'Reset page auto-scan counter and resume');
     autoResetBtn.addEventListener('click', () => {
       resetAutoScanSession(false);
     });
 
     // 4. 批量扫屏、手动分级排序/榜单与清缓存
-    const scanBtn = makeEl('button', 'bds-scan-btn', '⚡ 扫描当前屏');
-    scanBtn.title = '批量给当前屏幕内的新卡片打分（最多 8 条）';
+    const scanBtn = makeEl('button', 'bds-scan-btn', L('⚡ 扫描当前屏', '⚡ Scan Screen'));
+    scanBtn.title = L('批量给当前屏幕内的新卡片打分（最多 8 条）', 'Batch score unscored cards on screen (up to 8)');
     scanBtn.addEventListener('click', async () => {
       const c = loadCache();
       const targets = Array.from(btnSet)
@@ -5039,24 +5182,24 @@
           return r.top >= 0 && r.top <= window.innerHeight * 1.3 && b.dataset.vid && !c[key];
         })
         .slice(0, 8);
-      if (!targets.length) return alert('当前屏内没有待评分的新卡片。');
+      if (!targets.length) return alert(L('当前屏内没有待评分的新卡片。', 'No unscored cards found on the current screen.'));
       scanBtn.disabled = true;
       for (let i = 0; i < targets.length; i++) {
-        scanBtn.textContent = `扫描中 (${i + 1}/${targets.length})...`;
+        scanBtn.textContent = L(`扫描中 (${i + 1}/${targets.length})...`, `Scanning (${i + 1}/${targets.length})...`);
         await evaluateVideo(targets[i].dataset.vid, targets[i], false);
         const delay = (IS_XHS || IS_DY) ? (1500 + Math.random() * 800) : (900 + Math.random() * 500);
         await new Promise((r) => setTimeout(r, delay));
       }
-      scanBtn.textContent = '⚡ 扫描当前屏';
+      scanBtn.textContent = L('⚡ 扫描当前屏', '⚡ Scan Screen');
       scanBtn.disabled = false;
     });
 
-    const sortBtn = makeEl('button', 'bds-scan-btn', '📋 评分榜单');
-    sortBtn.title = '打开分层评分榜浮层（普通高分 → 普通中分 → 广 → 跳过）';
+    const sortBtn = makeEl('button', 'bds-scan-btn', L('📋 评分榜单', '📋 Ranking'));
+    sortBtn.title = L('打开分层评分榜浮层（普通高分 → 普通中分 → 广 → 跳过）', 'Open tiered score ranking drawer');
 
     updateSortBtnUI = () => {
       const opened = Boolean(rankDrawerEl && rankDrawerEl.classList.contains('open'));
-      sortBtn.textContent = opened ? '✕ 关闭榜单' : '📋 评分榜单';
+      sortBtn.textContent = opened ? L('✕ 关闭榜单', '✕ Close') : L('📋 评分榜单', '📋 Ranking');
       sortBtn.classList.toggle('active', opened);
     };
 
@@ -5072,25 +5215,38 @@
       updateSortBtnUI();
     });
 
-    const clrBtn = makeEl('button', 'bds-panel-btn', '🗑️ 清空本地评分缓存');
+    const langSel = makeEl('select', 'bds-panel-select');
+    const curLangPref = getLangSetting();
+    LANG_OPTS.forEach(([v, zh, en]) => {
+      const o = makeEl('option', '', L(zh, en));
+      o.value = v;
+      if (v === curLangPref) o.selected = true;
+      langSel.appendChild(o);
+    });
+    langSel.addEventListener('change', () => {
+      setLangSetting(langSel.value);
+      applyLanguageChange();
+    });
+
+    const clrBtn = makeEl('button', 'bds-panel-btn', L('🗑️ 清空缓存', '🗑️ Clear'));
     clrBtn.style.textAlign = 'center';
     updateCacheCountUI = () => {
       const count = Object.keys(loadCache()).length;
-      clrBtn.textContent = `🗑️ 清空本地评分缓存 (${count}条)`;
+      clrBtn.textContent = L(`🗑️ 清空缓存 (${count}条)`, `🗑️ Clear (${count})`);
     };
     updateCacheCountUI();
 
     clrBtn.addEventListener('click', () => {
-      if (confirm('确定清空所有已缓存的 B站、YouTube、小红书 & 抖音评分记录吗？')) {
+      if (confirm(L('确定清空所有已缓存的 B站、YouTube、小红书 & 抖音评分记录吗？', 'Clear all cached scores for Bilibili, YouTube, Xiaohongshu & Douyin?'))) {
         GM_setValue(SK.cache, '{}');
         restoreInPlaceSort();
         updateCacheCountUI();
         hideTooltipNow();
         btnSet.forEach((b) => {
           b.className = 'bds-btn';
-          b.textContent = 'AI 评分';
+          b.textContent = L('AI 评分', 'AI Score');
           b._bdsTipData = null;
-          b.title = '点击使用 AI 为该视频打分';
+          b.title = L('点击使用 AI 为该视频打分', 'Click to score with AI');
           applyCardDimming(b, null);
         });
         refreshRankDrawerIfOpen();
@@ -5100,14 +5256,17 @@
     const hint = makeEl(
       'div',
       'bds-hint',
-      '提示：自动扫描 YT 强制省钱模式且切后台暂停；按住 Shift 点击徽章可强制重测。'
+      L(
+        '提示：自动扫描 YT 强制省钱模式且切后台暂停；按住 Shift 点击徽章可强制重测。',
+        'Tip: YT auto-scan uses economy mode & pauses in background; Shift+Click badge to re-score.'
+      )
     );
 
     const topRow1 = makeEl('div', 'bds-grid-2');
     const preCell = makeEl('div', 'bds-cell');
-    preCell.append(makeEl('div', 'bds-field-label', '评分模式'), preSel);
+    preCell.append(makeEl('div', 'bds-field-label', L('评分模式', 'Score Mode')), preSel);
     const engCell = makeEl('div', 'bds-cell');
-    engCell.append(makeEl('div', 'bds-field-label', 'AI 引擎'), engSel);
+    engCell.append(makeEl('div', 'bds-field-label', L('AI 引擎', 'AI Engine')), engSel);
     topRow1.append(preCell, engCell);
 
     const topRow2 = makeEl('div', 'bds-grid-2');
@@ -5119,19 +5278,26 @@
 
     const topRow3 = makeEl('div', 'bds-grid-2');
     const autoCell = makeEl('div', 'bds-cell');
-    autoCell.append(makeEl('div', 'bds-field-label', `自动扫描 (${PLATFORM_NAMES[PLATFORM]})`), autoSel);
+    autoCell.append(makeEl('div', 'bds-field-label', L(`自动扫描 (${getPlatformName()})`, `Auto-Scan (${getPlatformName()})`)), autoSel);
     const capCell = makeEl('div', 'bds-cell');
-    capCell.append(makeEl('div', 'bds-field-label', '单页自动上限'), capSel);
+    capCell.append(makeEl('div', 'bds-field-label', L('单页自动上限', 'Max / Page')), capSel);
     topRow3.append(autoCell, capCell);
 
     const topRow4 = makeEl('div', 'bds-grid-2');
     const dimCell = makeEl('div', 'bds-cell');
-    dimCell.append(makeEl('div', 'bds-field-label', '低分跳过降噪'), dimSel);
+    dimCell.append(makeEl('div', 'bds-field-label', L('低分跳过降噪', 'Dim Low Score')), dimSel);
     const stCell = makeEl('div', 'bds-cell');
     const stRow = makeEl('div', 'bds-status-row');
     stRow.append(autoStatusPill, autoResetBtn);
-    stCell.append(makeEl('div', 'bds-field-label', '本页自动进度'), stRow);
+    stCell.append(makeEl('div', 'bds-field-label', L('本页自动进度', 'Page Progress')), stRow);
     topRow4.append(dimCell, stCell);
+
+    const langRow = makeEl('div', 'bds-grid-2');
+    const langCell = makeEl('div', 'bds-cell');
+    langCell.append(makeEl('div', 'bds-field-label', '语言 / Language'), langSel);
+    const clrCell = makeEl('div', 'bds-cell');
+    clrCell.append(makeEl('div', 'bds-field-label', L('评分缓存', 'Score Cache')), clrBtn);
+    langRow.append(langCell, clrCell);
 
     panel.append(
       topRow1,
@@ -5140,7 +5306,7 @@
       topRow4,
       gemBox,
       oaiBox,
-      clrBtn,
+      langRow,
       hint
     );
 
@@ -5182,8 +5348,8 @@
     });
 
     const tog = makeEl('button', 'bds-dock-toggle', '⚙️');
-    tog.title = '设置';
-    tog.setAttribute('aria-label', '设置');
+    tog.title = L('设置', 'Settings');
+    tog.setAttribute('aria-label', L('设置', 'Settings'));
     tog.addEventListener('click', () => {
       openDockMenu();
       panel.classList.toggle('open');
@@ -5192,9 +5358,9 @@
 
     const fab = makeEl('button', 'bds-fab');
     const autoDot = makeEl('span', 'bds-auto-dot');
-    const fabTxt = makeEl('span', '', '🎯 评分');
+    const fabTxt = makeEl('span', '', L('🎯 评分', '🎯 Score'));
     fab.append(autoDot, fabTxt);
-    fab.setAttribute('aria-label', 'AI 评分');
+    fab.setAttribute('aria-label', L('AI 评分', 'AI Score'));
     fab.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'touch') openDockMenu();
     });
@@ -5217,15 +5383,15 @@
       const cap = getAutoScanCap();
       fab.classList.toggle('auto-on', on && !autoScan.pausedByError && autoScan.count < cap);
       if (!on) {
-        autoStatusPill.textContent = `已关闭 (${autoScan.count}/${cap})`;
+        autoStatusPill.textContent = `${L('已关闭', 'Off')} (${autoScan.count}/${cap})`;
       } else if (autoScan.pausedByError) {
-        autoStatusPill.textContent = `出错暂停 (${autoScan.count}/${cap})`;
+        autoStatusPill.textContent = `${L('出错暂停', 'Paused')} (${autoScan.count}/${cap})`;
       } else if (autoScan.count >= cap) {
-        autoStatusPill.textContent = `已达上限 (${autoScan.count}/${cap})`;
+        autoStatusPill.textContent = `${L('已达上限', 'Cap Hit')} (${autoScan.count}/${cap})`;
       } else if (autoScan.running) {
-        autoStatusPill.textContent = `扫描中 (${autoScan.count}/${cap})`;
+        autoStatusPill.textContent = `${L('扫描中', 'Scanning')} (${autoScan.count}/${cap})`;
       } else {
-        autoStatusPill.textContent = `待机 (${autoScan.count}/${cap})`;
+        autoStatusPill.textContent = `${L('待机', 'Idle')} (${autoScan.count}/${cap})`;
       }
     };
     autoSel.addEventListener('change', () => {
@@ -5338,11 +5504,19 @@
     } catch {
       // 位置数据损坏就保持默认右下角
     }
+    if (opts.keepOpen) {
+      dock.classList.add('open');
+      panel.classList.add('open');
+    }
     updatePanelLayout();
-    window.addEventListener('resize', () => {
+    if (dockResizeHandler) {
+      window.removeEventListener('resize', dockResizeHandler);
+    }
+    dockResizeHandler = () => {
       clampDockPosition();
       updatePanelLayout();
-    });
+    };
+    window.addEventListener('resize', dockResizeHandler);
   }
 
   // ==================== 11. 启动与动态监听 ====================
