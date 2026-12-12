@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         B站·YouTube·小红书·抖音 AI智能评分与广告识别（防标题党/干货筛选）
+// @name         B站·YouTube·小红书·抖音 视频评分与广告识别（防标题党/干货筛选）
 // @name:en      YouTube, Bilibili, Xiaohongshu & Douyin AI Video Scorer & Ad Detector (Anti-Clickbait)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.27
+// @version      1.9.28
 // @description  用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:en Score videos and posts using Gemini Decisions API (free tier available) or DeepSeek / OpenAI-compatible APIs to spot sponsored ads, clickbait, and high-value content.
 // @author       thrones51

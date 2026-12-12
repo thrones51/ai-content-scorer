@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) | English
 
-> Version: `v1.9.27` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
+> Version: `v1.9.28` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
 
 A userscript for **YouTube, Bilibili, Xiaohongshu, and Douyin** web feeds and watch/detail pages. It injects multimodal AI score badges onto cards and video pages so you can tell **high-value knowledge, casual entertainment, sponsored ads / hidden plugs**, and **clickbait / AI slop** apart at a glance.
 
