@@ -7,7 +7,9 @@
 ## 快速上手（3 步安装）
 
 1. **安装油猴扩展**：在 Chrome / Edge / Firefox 安装 Tampermonkey 或 Violentmonkey。
-2. **安装本脚本**：点击本仓库中的 [`bilibili-gemini-decision-scorer.user.js`](./bilibili-gemini-decision-scorer.user.js) 后点击页面右上角 **Raw** 按钮即可触发油猴一键安装（发布至 Greasy Fork 后也可直接从 Greasy Fork 安装）。
+2. **安装本脚本（任选其一）**：
+   - **Greasy Fork 一键安装（推荐，支持自动更新）**：[前往 Greasy Fork 安装（ID: 610466）](https://greasyfork.org/zh-CN/scripts/610466)
+   - **GitHub 直接安装**：点击本仓库中的 [`bilibili-gemini-decision-scorer.user.js`](./bilibili-gemini-decision-scorer.user.js) 后点击页面右上角 **Raw** 按钮即可触发油猴安装。
 3. **填入 API Key（自带密钥）**：
    - 打开 B站 / YouTube / 小红书 / 抖音任意页面，鼠标悬停页面右下角 **`🎯 评分`** → 点击左侧 **`⚙️`** 打开设置面板。
    - **Gemini Decisions 引擎（推荐）**：填入 Google AI Studio 获取的 `GEMINI_API_KEY`（输入即自动保存）。
