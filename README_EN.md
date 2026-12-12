@@ -1,8 +1,8 @@
-# YouTube, Bilibili, Xiaohongshu & Douyin AI Video Scorer & Ad Detector (Anti-Clickbait)
+# Video & Post Scorer & Ad Detector | YouTube/Bilibili/Xiaohongshu/Douyin (Anti-Clickbait & Sponsor Filter)
 
 [简体中文](./README.md) | English
 
-> Version: `v1.9.29` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
+> Version: `v1.9.30` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
 
 A userscript for **YouTube, Bilibili, Xiaohongshu, and Douyin** web feeds and watch/detail pages. It injects multimodal AI score badges onto cards and video pages so you can tell **high-value knowledge, casual entertainment, sponsored ads / hidden plugs**, and **clickbait / AI slop** apart at a glance.
 

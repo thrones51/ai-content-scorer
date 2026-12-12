@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name         B站·YouTube·小红书·抖音 视频评分与广告识别（防标题党/干货筛选）
-// @name:zh-CN   B站·YouTube·小红书·抖音 视频评分与广告识别（防标题党/干货筛选）
-// @name:zh      B站·YouTube·小红书·抖音 视频评分与广告识别（防标题党/干货筛选）
-// @name:en      YouTube, Bilibili, Xiaohongshu & Douyin AI Video Scorer & Ad Detector (Anti-Clickbait)
+// @name         视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
+// @name:zh-CN   视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
+// @name:zh      视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
+// @name:en      Video & Post Scorer & Ad Detector | YouTube/Bilibili/Xiaohongshu/Douyin (Anti-Clickbait & Sponsor Filter)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.29
+// @version      1.9.30
 // @description       用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh-CN 用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh    用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
