@@ -2,9 +2,9 @@
 // @name         视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
 // @name:zh-CN   视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
 // @name:zh      视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
-// @name:en      Video & Post Scorer & Ad Detector | YouTube, Bilibili, Xiaohongshu & Douyin (Anti-Clickbait)
+// @name:en      Video & Post Scorer & Ad Detector | YouTube, Bilibili, RedNote & Douyin (Anti-Clickbait)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.31
+// @version      1.9.32
 // @description       用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh-CN 用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh    用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
@@ -374,7 +374,7 @@
   ];
 
   const PLATFORM_NAMES = { bili: 'B站', yt: 'YouTube', xhs: '小红书', dy: '抖音' };
-  const PLATFORM_NAMES_EN = { bili: 'Bilibili', yt: 'YouTube', xhs: 'Xiaohongshu', dy: 'Douyin' };
+  const PLATFORM_NAMES_EN = { bili: 'Bilibili', yt: 'YouTube', xhs: 'RedNote', dy: 'Douyin' };
   const AUTO_SCAN_CAP_OPTS = [
     ['8', '最多 8 条/页', 'Max 8 / page'],
     ['16', '最多 16 条/页', 'Max 16 / page'],
@@ -483,14 +483,24 @@
     }
     .bds-shorts-card-badge {
       position: absolute;
-      top: 2px;
-      left: 12px;
+      top: 68px;
+      left: 16px;
       z-index: 80;
       display: inline-flex;
       align-items: center;
       gap: 4px;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
       user-select: none;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    ytd-reel-video-renderer:hover .bds-shorts-card-badge,
+    #player-container:hover .bds-shorts-card-badge,
+    .html5-video-player:hover .bds-shorts-card-badge,
+    .html5-video-player.paused-mode .bds-shorts-card-badge,
+    .bds-shorts-card-badge:hover {
+      opacity: 1;
       pointer-events: auto;
     }
 
@@ -1368,8 +1378,8 @@
   }
 
   function getYtShortLimit() {
-    const v = Number(GM_getValue(SK.ytShortLimit, '600'));
-    return Number.isFinite(v) && v >= 0 ? v : 600;
+    const v = Number(GM_getValue(SK.ytShortLimit, '300'));
+    return Number.isFinite(v) && v >= 0 ? v : 300;
   }
 
   function setYtShortLimit(v) {
@@ -1445,7 +1455,7 @@
   }
 
   function getDimSkip() {
-    return GM_getValue(SK.dimSkip, '1') !== '0';
+    return GM_getValue(SK.dimSkip, '0') === '1';
   }
 
   function setDimSkip(v) {
@@ -3714,7 +3724,7 @@
     autoScan.consecutiveErrors = 0;
     if (clearSnapshots) pageCardSnapshots.clear();
     updateAutoScanUI();
-    if (getAutoScanEnabled() && !document.hidden) {
+    if (getAutoScanEnabled()) {
       reobserveVisibleButtons();
     }
   }
@@ -3739,7 +3749,7 @@
     updateAutoScanUI();
     try {
       while (autoScan.queue.length > 0) {
-        if (!getAutoScanEnabled() || document.hidden || autoScan.pausedByError) break;
+        if (!getAutoScanEnabled() || autoScan.pausedByError) break;
         if (autoScan.count >= getAutoScanCap()) {
           clearAutoTimersAndQueue();
           break;
@@ -3796,7 +3806,7 @@
   function scheduleAutoDwell(btn) {
     const vid = btn?.dataset?.vid;
     if (!vid || btn.dataset.inline === '1') return;
-    if (!getAutoScanEnabled() || document.hidden || autoScan.pausedByError) return;
+    if (!getAutoScanEnabled() || autoScan.pausedByError) return;
     if (autoScan.count >= getAutoScanCap()) return;
     if (autoScan.dwellTimers.has(btn) || autoScan.queuedIds.has(vid)) return;
     const cache = loadCache();
@@ -3804,7 +3814,7 @@
 
     const timer = setTimeout(() => {
       autoScan.dwellTimers.delete(btn);
-      if (!btn.isConnected || !getAutoScanEnabled() || document.hidden || autoScan.pausedByError) return;
+      if (!btn.isConnected || !getAutoScanEnabled() || autoScan.pausedByError) return;
       if (autoScan.count >= getAutoScanCap()) return;
       const latest = loadCache();
       if (latest[makeCacheKey(PLATFORM, vid)] || autoScan.queuedIds.has(vid)) return;
@@ -3852,10 +3862,7 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      clearAutoTimersAndQueue();
-      updateAutoScanUI();
-    } else if (getAutoScanEnabled() && !autoScan.pausedByError && autoScan.count < getAutoScanCap()) {
+    if (!document.hidden && getAutoScanEnabled() && !autoScan.pausedByError && autoScan.count < getAutoScanCap()) {
       reobserveVisibleButtons();
     }
   });
@@ -5151,8 +5158,8 @@
 
     const dimSel = makeEl('select', 'bds-panel-select');
     [
-      ['1', L('半透明弱化（推荐）', 'Dim Cards (Recommended)')],
       ['0', L('保持原样', 'Keep Normal')],
+      ['1', L('半透明变暗', 'Dim Cards')],
     ].forEach(([v, t]) => {
       const o = makeEl('option', '', t);
       o.value = v;
@@ -5241,7 +5248,7 @@
     updateCacheCountUI();
 
     clrBtn.addEventListener('click', () => {
-      if (confirm(L('确定清空所有已缓存的 B站、YouTube、小红书 & 抖音评分记录吗？', 'Clear all cached scores for Bilibili, YouTube, Xiaohongshu & Douyin?'))) {
+      if (confirm(L('确定清空所有已缓存的 B站、YouTube、小红书 & 抖音评分记录吗？', 'Clear all cached scores for Bilibili, YouTube, RedNote & Douyin?'))) {
         GM_setValue(SK.cache, '{}');
         restoreInPlaceSort();
         updateCacheCountUI();
@@ -5261,8 +5268,8 @@
       'div',
       'bds-hint',
       L(
-        '提示：自动扫描 YT 强制省钱模式且切后台暂停；按住 Shift 点击徽章可强制重测。',
-        'Tip: YT auto-scan uses economy mode & pauses in background; Shift+Click badge to re-score.'
+        '提示：自动扫描下 YouTube 只读字幕；按住 Shift 点评分可强制重测。',
+        'Tip: Auto-scan uses YouTube captions only; Shift+Click a score to re-score.'
       )
     );
 
@@ -5289,7 +5296,7 @@
 
     const topRow4 = makeEl('div', 'bds-grid-2');
     const dimCell = makeEl('div', 'bds-cell');
-    dimCell.append(makeEl('div', 'bds-field-label', L('低分跳过降噪', 'Dim Low Score')), dimSel);
+    dimCell.append(makeEl('div', 'bds-field-label', L('低分视频显示', 'Low-Score Cards')), dimSel);
     const stCell = makeEl('div', 'bds-cell');
     const stRow = makeEl('div', 'bds-status-row');
     stRow.append(autoStatusPill, autoResetBtn);

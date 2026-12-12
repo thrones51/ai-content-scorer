@@ -1,10 +1,10 @@
-# Video & Post Scorer & Ad Detector | YouTube, Bilibili, Xiaohongshu & Douyin (Anti-Clickbait)
+# Video & Post Scorer & Ad Detector | YouTube, Bilibili, RedNote & Douyin (Anti-Clickbait)
 
 [简体中文](./README.md) | English
 
-> Version: `v1.9.31` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
+> Version: `v1.9.32` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
 
-A userscript for **YouTube, Bilibili, Xiaohongshu, and Douyin** web feeds and watch/detail pages. It injects multimodal AI score badges onto cards and video pages so you can tell **high-value knowledge, casual entertainment, sponsored ads / hidden plugs**, and **clickbait / AI slop** apart at a glance.
+A userscript for **YouTube, Bilibili, RedNote, and Douyin** web feeds and watch/detail pages. It injects multimodal AI score badges onto cards and video pages so you can tell **high-value knowledge, casual entertainment, sponsored ads / hidden plugs**, and **clickbait / AI slop** apart at a glance.
 
 ## Quick Start (3 Steps)
 
@@ -13,7 +13,7 @@ A userscript for **YouTube, Bilibili, Xiaohongshu, and Douyin** web feeds and wa
    - **Greasy Fork (recommended, auto-updates)**: Search script ID `610466` on Greasy Fork (or click the Greasy Fork link in the Chinese README).
    - **GitHub repository**: Open [`bilibili-gemini-decision-scorer.user.js`](./bilibili-gemini-decision-scorer.user.js) and click the **Raw** button at the top right.
 3. **Configure your model provider**:
-   - Open YouTube, Bilibili, Xiaohongshu, or Douyin, hover over **`🎯 Score`** at the bottom right, and click **`⚙️`** to open Settings.
+   - Open YouTube, Bilibili, RedNote, or Douyin, hover over **`🎯 Score`** at the bottom right, and click **`⚙️`** to open Settings.
    - **Gemini Decisions Engine (Recommended, Free Tier Available)**: Click **`Get Key ↗`** in Settings to obtain a free Google AI Studio key. `gemini-decision-1` offers an official Free Tier that is typically plenty for personal daily browsing (subject to Google AI Studio's current quota and data policy; set Critique to `Off` to save the most quota).
    - **OpenAI-Compatible Engine**: Built-in presets for DeepSeek, OpenRouter, Alibaba Bailian (Qwen), Zhipu AI (GLM), OpenAI, Google Gemini (OpenAI Compat), Moonshot (Kimi), SiliconFlow, Groq, xAI, and local Ollama. Pick a provider, click **`Get Key ↗`** to open its console, and enter your key (auto-saves as you type).
 
@@ -30,14 +30,14 @@ A userscript for **YouTube, Bilibili, Xiaohongshu, and Douyin** web feeds and wa
 | :--- | :--- | :--- |
 | **YouTube** | Fetches video metadata and caption tracks; Gemini sends native video streams for short clips below your threshold, and falls back to captions + thumbnail for longer videos or economy mode | Feed cards, Shorts overlay/player, watch page action bar |
 | **Bilibili** | Extracts video metadata, WBI-signed subtitles, preview sprites, and tags; optionally bridges to linked YouTube originals in the description for native video analysis under Gemini | Feed cards, top-bar dynamic/history/fav popovers, watch page title |
-| **Xiaohongshu** | Reads post body, up to 3 images, top comments, commerce cards, and creator profile context to spot hidden promos and sponsored posts | Masonry feed covers, post detail modal/page |
+| **RedNote** | Reads post body, up to 3 images, top comments, commerce cards, and creator profile context to spot hidden promos and sponsored posts | Masonry feed covers, post detail modal/page |
 | **Douyin** | Read-only early-stage capture of public `aweme_list` feed metadata (with SSR/Fiber fallback); sends multi-image posts or preview sprites and flags `is_ads` / commerce anchors | Feed card covers, player and preview modal descriptions |
 
 ### 3. Category Routing & Noise Reduction
 - **Four Content Categories**: `Info` (Knowledge), `Ent` (Entertainment), `Rev` (Review/Visual), and `Ad` (Sponsored/Ad — still scored fairly on actual production and usefulness).
 - **Three Global Modes**: `Smart Auto (Recommended)` / `Deep Knowledge Only` / `Casual & Fun Only`. Switching modes recalculates instantly from local cache with **zero extra API calls**.
-- **Auto-Scan with Safeguards**: Independent per-platform toggle, `1.2s` viewport dwell trigger, per-page cap (8 / 16 / 24 / 40), automatic pause in background tabs, consecutive-error circuit breaker, and forced economy mode (captions + thumbnail) on YouTube auto-scan.
-- **Dim Low-Score Cards**: Cards scored `< 4.0` or marked `Skip` automatically dim to reduce clutter (hover to restore full opacity).
+- **Auto-Scan with Safeguards**: Independent per-platform toggle, `1.2s` viewport dwell trigger, per-page cap (8 / 16 / 24 / 40), continues scanning in background tabs, consecutive-error circuit breaker, and forced economy mode (captions + thumbnail) on YouTube auto-scan.
+- **Low-Score Cards Display**: Keeps cards normal by default, with an optional setting to dim cards scored `< 4.0` or marked `Skip` (hover to restore full opacity).
 - **Tiered Ranking Drawer**: Click `📋 Ranking` to open a side drawer grouped by `Top Picks → Watchable → Sponsored (Ad) → Low Score / Skip`, with `All / No Ads / Watchable` filters and one-click card locate.
 
 ## Handy Tips
