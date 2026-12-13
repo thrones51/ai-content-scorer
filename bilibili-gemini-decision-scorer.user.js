@@ -4,7 +4,7 @@
 // @name:zh      视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
 // @name:en      Video & Post Scorer & Ad Detector | YouTube, Bilibili, RedNote & Douyin (Anti-Clickbait)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.34
+// @version      1.9.35
 // @description       用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh-CN 用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh    用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
