@@ -4,7 +4,7 @@
 // @name:zh      视频图文评分与广告识别 | 支持B站/YouTube/小红书/抖音（防标题党/软广过滤/干货筛选）
 // @name:en      Video & Post Scorer & Ad Detector | YouTube, Bilibili, RedNote & Douyin (Anti-Clickbait)
 // @namespace    https://github.com/thrones51/ai-content-scorer
-// @version      1.9.33
+// @version      1.9.34
 // @description       用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh-CN 用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
 // @description:zh    用 Gemini Decisions API（免费可用）或 DeepSeek / OpenAI 兼容接口，为 B站、YouTube、小红书与抖音的视频和图文智能评分，自动识别商业推广/软广/暗广与标题党，支持赛道分流与低质降噪。
@@ -1493,6 +1493,82 @@
   }
 
   // ==================== 4. 通用辅助工具 ====================
+  function readBlobRawBase64(blob) {
+    return new Promise((resolve) => {
+      const mime = /^image\/(jpeg|png|webp)$/i.test(blob.type) ? blob.type : 'image/jpeg';
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const dataUrl = reader.result || '';
+        const idx = dataUrl.indexOf(',');
+        resolve(idx !== -1 ? { data: dataUrl.slice(idx + 1), mime } : null);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function compressImageBlob(blob, maxBase64Len = 180000) {
+    if (!blob) return Promise.resolve(null);
+    if (blob.size <= 120000 && /^image\/(jpeg|png|webp)$/i.test(blob.type || '')) {
+      return readBlobRawBase64(blob);
+    }
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof Image === 'undefined') {
+      return readBlobRawBase64(blob);
+    }
+    return new Promise((resolve) => {
+      const objUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const origW = img.naturalWidth || img.width || 0;
+          const origH = img.naturalHeight || img.height || 0;
+          if (!origW || !origH) {
+            URL.revokeObjectURL(objUrl);
+            return readBlobRawBase64(blob).then(resolve);
+          }
+          const steps = [
+            [960, 0.75],
+            [960, 0.60],
+            [800, 0.55],
+            [640, 0.48],
+          ];
+          let best = null;
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(objUrl);
+            return readBlobRawBase64(blob).then(resolve);
+          }
+          for (const [maxSide, quality] of steps) {
+            const scale = Math.min(1, maxSide / Math.max(origW, origH));
+            canvas.width = Math.max(1, Math.round(origW * scale));
+            canvas.height = Math.max(1, Math.round(origH * scale));
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const idx = dataUrl.indexOf(',');
+            if (idx !== -1) {
+              const b64 = dataUrl.slice(idx + 1);
+              best = { data: b64, mime: 'image/jpeg' };
+              if (b64.length <= maxBase64Len) break;
+            }
+          }
+          URL.revokeObjectURL(objUrl);
+          if (best) return resolve(best);
+          readBlobRawBase64(blob).then(resolve);
+        } catch {
+          URL.revokeObjectURL(objUrl);
+          readBlobRawBase64(blob).then(resolve);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        readBlobRawBase64(blob).then(resolve);
+      };
+      img.src = objUrl;
+    });
+  }
+
   function gmFetchImage(url, referer) {
     return new Promise((resolve) => {
       const headers = referer ? { Referer: referer } : {};
@@ -1503,16 +1579,7 @@
         headers,
         onload: (res) => {
           if (res.status !== 200 || !res.response) return resolve(null);
-          const blob = res.response;
-          const mime = /^image\/(jpeg|png|webp)$/i.test(blob.type) ? blob.type : 'image/jpeg';
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const dataUrl = reader.result || '';
-            const idx = dataUrl.indexOf(',');
-            resolve(idx !== -1 ? { data: dataUrl.slice(idx + 1), mime } : null);
-          };
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
+          compressImageBlob(res.response, 180000).then(resolve);
         },
         onerror: () => resolve(null),
       });
@@ -2813,6 +2880,11 @@
       },
     };
 
+    const bodyStr = JSON.stringify(payload);
+    const payloadKb = Math.round(bodyStr.length / 1024);
+    const t0 = Date.now();
+    const elapsed = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+
     return new Promise((resolve, reject) => {
       GM_xmlhttpRequest({
         method: 'POST',
@@ -2821,13 +2893,13 @@
           'Content-Type': 'application/json',
           'x-goog-api-key': apiKey,
         },
-        data: JSON.stringify(payload),
+        data: bodyStr,
         timeout: useNativeVideo ? 45000 : 25000,
         onload: (res) => {
           try {
             const data = JSON.parse(res.responseText || '{}');
             if (res.status < 200 || res.status >= 300) {
-              return reject(new Error(data?.error?.message || `HTTP ${res.status}`));
+              return reject(new Error(data?.error?.message || `HTTP ${res.status} (${elapsed()})`));
             }
             resolve({
               answers: data.answers || {},
@@ -2838,8 +2910,11 @@
             reject(new Error(`解析失败: ${e.message}`));
           }
         },
-        onerror: () => reject(new Error('Gemini API 网络连接失败')),
-        ontimeout: () => reject(new Error('Gemini API 请求超时')),
+        onerror: (err) => {
+          const detail = err?.message ? ` · ${err.message}` : '';
+          reject(new Error(`Gemini API 网络连接失败 (${elapsed()}, ${payloadKb}KB${detail})`));
+        },
+        ontimeout: () => reject(new Error(`Gemini API 请求超时 (${elapsed()}, ${payloadKb}KB)`)),
       });
     });
   }
