@@ -1,8 +1,8 @@
-# Video & Post Scorer & Ad Detector | YouTube, Bilibili, RedNote & Douyin (Anti-Clickbait)
+# ScoreFirst - AI Scorer & Ad Detector | YouTube, Bilibili, RedNote, Douyin (Anti-Clickbait)
 
 [简体中文](./README.md) | English
 
-> Version: `v1.9.33` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
+> Version: `v1.9.36` · License: `MIT` · Built-in Chinese / English UI (auto-detects browser language)
 
 A userscript for **YouTube, Bilibili, RedNote, and Douyin** web feeds and watch/detail pages. It injects multimodal AI score badges onto cards and video pages so you can tell **high-value knowledge, casual entertainment, sponsored ads / hidden plugs**, and **clickbait / AI slop** apart at a glance.
 
@@ -19,6 +19,7 @@ A userscript for **YouTube, Bilibili, RedNote, and Douyin** web feeds and watch/
 
 ## Key Features
 
+> **New in v1.9.36**: dark liquid-glass compact badges (rarity glow dots + 8.5+ golden breathing border, concise `Info 6.3` labels), Douyin full-screen feed 1.5s dwell auto-scan (cancels on swipe), anti-knowledge-cutoff prompt fix, and 140-char English critique truncation fix.
 ### 1. Dual AI Engines & Multimodal Analysis
 - **Gemini Decisions Engine**: Uses `gemini-decision-1` for structured, calibrated multi-dimensional scoring, with an optional `gemini-3.5-flash-lite` one-line critique (`Always On` / `Low/Ad/Manual Only` / `Off`).
 - **OpenAI-Compatible Engine**: Auto-detects providers and vision capability, and supports any custom Base URL or local Ollama instance.
