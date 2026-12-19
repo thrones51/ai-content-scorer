@@ -337,7 +337,7 @@
   }
 
   const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/decisions';
-  const GEMINI_MODEL = 'gemini-decision-1';
+  const GEMINI_MODEL = 'gemini-decision-2';
   const GEMINI_REASON_MODEL = 'gemini-3.5-flash-lite';
   const GEMINI_REASON_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_REASON_MODEL}:generateContent`;
 
@@ -3389,7 +3389,7 @@
     const plat = record.platform || 'bili';
     const eng = record.engagement || computeEngagement(record.stat || {}, plat);
 
-    const isGemini = !record.engineLabel || record.engineLabel === GEMINI_MODEL;
+    const isGemini = !record.engineLabel || /^gemini-decision/i.test(record.engineLabel);
     const isAdCat = catKey === 'ad';
     const rawBase = infoN * w.info + entN * w.ent + prodN * w.prod;
     const isXhsConfirmedAd = plat === 'xhs' && !isAdCat && cbProb >= 0.55;
